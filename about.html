@@ -575,6 +575,52 @@
     .footer-bottom { flex-direction: column; gap: 12px; align-items: flex-start; }
     .video-row.video-row-sub { grid-template-columns: repeat(2, 1fr); }
   }
+
+  /* ============ PANTONE 2027 · Aqua Splash（仅关于页面） ============ */
+  :root {
+    --accent: #80D9D0;
+    --accent-strong: #9BE7DE;
+    --accent-soft: rgba(128,217,208,0.14);
+    --accent-line: rgba(128,217,208,0.34);
+  }
+  [data-theme="light"] {
+    --accent: #167F78;
+    --accent-strong: #116C66;
+    --accent-soft: rgba(22,127,120,0.09);
+    --accent-line: rgba(22,127,120,0.28);
+  }
+  ::selection { background: var(--accent); color: #071110; }
+  .back-link:hover,
+  .theme-toggle:hover { color: var(--accent); border-color: var(--accent); }
+  .kicker::before { background: var(--accent); }
+  .hero-overlay {
+    background:
+      radial-gradient(ellipse at 76% 30%, rgba(128,217,208,0.27), transparent 43%),
+      linear-gradient(90deg, rgba(5,8,8,0.88) 0%, rgba(5,8,8,0.56) 48%, rgba(5,8,8,0.12) 100%),
+      linear-gradient(0deg, rgba(5,8,8,0.82) 0%, transparent 55%);
+  }
+  [data-theme="light"] .hero-overlay {
+    background:
+      radial-gradient(ellipse at 76% 30%, rgba(128,217,208,0.22), transparent 43%),
+      linear-gradient(90deg, rgba(8,12,11,0.78) 0%, rgba(8,12,11,0.48) 48%, rgba(8,12,11,0.08) 100%),
+      linear-gradient(0deg, rgba(8,12,11,0.72) 0%, transparent 58%);
+  }
+  .hero-meta span + span::before { background: var(--accent); }
+  .hero-scroll::after { background: linear-gradient(to bottom, var(--accent), transparent); }
+  .sec-label, .skill .no { color: var(--accent); }
+  .exp-num { color: var(--accent); }
+  .chip:hover { background: var(--accent-soft); border-color: var(--accent-line); }
+  .case .dot, .campaign .bullets li::before { background: var(--accent); }
+  .campaign a { color: var(--accent); border-bottom-color: var(--accent-line); }
+  .campaign .report-card:hover { border-color: var(--accent); }
+  .campaign .report-card .rc-arrow { color: var(--accent); }
+  .video-card .play { background: var(--accent); }
+  .video-card:hover .play { background: var(--accent-strong); }
+  .tool .tag.live { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .footer-bottom .blink { background: var(--accent); }
+  .theme-toggle { transition: color 0.3s, border-color 0.3s, background 0.3s; }
+  .theme-toggle:hover { background: var(--accent-soft); }
+
 </style>
 </head>
 <body data-page-node-id="5BmM2MTuEDz5MKZNtDqwRH">
