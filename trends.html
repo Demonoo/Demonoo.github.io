@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="IP6AGqQly97eFLN6cPgo1D" />
 <title>社交媒体趋势 · DMEDIA</title>
 <meta name="description" content="DMEDIA 社交媒体趋势 —— 微博热榜 AI 量化分析：情感倾向 · 创作领域 · 内容形态 · 生命周期，并可展开查看每条话题的热门参与作者。" data-page-node-id="BijjoGKhKwNCClluKQ3ahr" />
-<script>!function(){var t=null;try{t=localStorage.getItem('dmedia-theme')}catch(e){}if(t!=="light"&&t!=="dark"){t="dark"}document.documentElement.setAttribute("data-theme",t)}();</script>
+<script>!function(){var t=null;try{t=localStorage.getItem('dmedia-theme')}catch(e){}if(t!=="light"&&t!=="dark"){t="light"}document.documentElement.setAttribute("data-theme",t)}();</script>
 <link rel="icon" href="assets/图标.png" type="image/png" data-page-node-id="Lyc2HJkwvAp5T7V9xUwSK1" />
 <link rel="preload" as="font" type="font/ttf" href="fonts/Marcellus-Regular.ttf" crossorigin data-page-node-id="92td0k35l2hBRUahnTyTU3" />
 <style>
@@ -644,6 +644,165 @@
   @media (max-width: 640px) {
     .pred-grid { grid-template-columns: 1fr; }
   }
+
+  /* ---- 趋势预测 v2：黑马预测曲线 + 预选池 + 事件簇 ---- */
+  /* ---- 趋势预测 v2：黑马预测曲线 + 预选池 + 事件簇（现代紫 / 珊瑚配色） ---- */
+  .pred-section {
+    --pp-accent: #6C5CE7;
+    --pp-accent-soft: #A99BFF;
+    --pp-accent-2: #FF6B6B;
+    --pp-amber: #F0A63A;
+    --pp-teal: #12A594;
+    --pp-card: #ffffff;
+    --pp-card-2: #faf9ff;
+    --pp-line: #ecebf5;
+    --pp-line-2: #ddd9f0;
+    --pp-pill: #f3f1fd;
+    --pp-pill-ink: #5b4fc4;
+    --pp-tint: rgba(108, 92, 231, .09);
+    --pp-tint-2: rgba(255, 107, 107, .12);
+    --pp-shadow: 0 14px 34px -18px rgba(76, 61, 170, .28);
+    display: block; min-width: 0;
+  }
+  [data-theme="dark"] .pred-section {
+    --pp-accent: #8C7DFF;
+    --pp-accent-soft: #6C5CE7;
+    --pp-accent-2: #FF7E7E;
+    --pp-amber: #F2B455;
+    --pp-teal: #2BC4B2;
+    --pp-card: #1b1a23;
+    --pp-card-2: #211f2c;
+    --pp-line: #2c2a3a;
+    --pp-line-2: #3a3750;
+    --pp-pill: #29263f;
+    --pp-pill-ink: #c0b7ff;
+    --pp-tint: rgba(140, 125, 255, .16);
+    --pp-tint-2: rgba(255, 126, 126, .16);
+    --pp-shadow: 0 14px 34px -20px rgba(0, 0, 0, .6);
+  }
+  .pred-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;
+    padding-bottom: 16px; border-bottom: 1px solid var(--pp-line); }
+  .pred-head h2 { font-family: var(--font-display); font-size: 26px; font-weight: 400; letter-spacing: .02em;
+    margin: 4px 0 0; color: var(--ink); }
+  .pred-head .panel-kicker { color: var(--pp-accent); letter-spacing: .22em; }
+  .pred-meta { font-size: 11px; color: var(--pp-pill-ink); font-family: ui-monospace, Menlo, Consolas, monospace;
+    background: var(--pp-pill); padding: 4px 12px; border-radius: 999px; }
+  .pred-blocks { display: flex; flex-direction: column; gap: 36px; margin-top: 24px; }
+  .pred-block { min-width: 0; }
+  .pred-sub { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .pred-sub b { font-size: 13px; font-weight: 600; color: var(--ink); letter-spacing: .08em; position: relative;
+    padding-left: 12px; }
+  .pred-sub b::before { content: ''; position: absolute; left: 0; top: 50%; width: 4px; height: 14px;
+    transform: translateY(-50%); border-radius: 2px;
+    background: linear-gradient(180deg, var(--pp-accent), var(--pp-accent-2)); }
+  .pred-sub span { font-size: 11px; color: var(--ink-4); line-height: 1.6; }
+
+  /* 曲线卡片 */
+  .pred-chart { border: 1px solid var(--pp-line); border-radius: 16px; padding: 14px 18px 6px;
+    background: linear-gradient(180deg, var(--pp-card) 0%, var(--pp-card-2) 100%);
+    box-shadow: var(--pp-shadow); }
+  .pred-legend { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 6px; }
+  .pc-leg { display: inline-flex; align-items: center; gap: 6px; max-width: 320px; font-size: 11.5px;
+    color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    padding: 3px 10px 3px 8px; border-radius: 999px; background: var(--pp-card);
+    border: 1px solid var(--pp-line); }
+  .pc-leg i { width: 14px; height: 3px; border-radius: 2px; flex: none; display: inline-block; }
+  .pc-leg b { color: var(--ink-4); font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .pc-leg em { font-style: normal; color: var(--pp-accent-2); font-weight: 600;
+    font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .pred-svg { width: 100%; height: auto; display: block; margin-top: 4px; }
+  .pc-grid { stroke: var(--pp-line); stroke-width: 1; stroke-dasharray: 3 5; }
+  .pc-axis { fill: var(--ink-4); font-size: 10.5px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+  /* 预选池 */
+  .pool-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .pool-row { display: grid; grid-template-columns: 74px minmax(0, 1fr) 80px 200px; gap: 14px;
+    align-items: center; padding: 9px 14px; border-radius: 12px; border: 1px solid transparent;
+    transition: background .18s ease, border-color .18s ease; }
+  .pool-row:hover { background: var(--pp-card-2); border-color: var(--pp-line); }
+  .pool-row.dark { border-left: 3px solid var(--pp-accent-2); padding-left: 12px;
+    background: linear-gradient(90deg, var(--pp-tint-2) 0%, var(--pp-tint) 42%, transparent 82%); }
+  .pool-time { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; font-weight: 600;
+    color: var(--pp-accent); line-height: 1.3; }
+  .pool-time small { display: block; font-size: 10px; font-weight: 400; color: var(--ink-4); }
+  .pool-main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .pool-title { font-size: 14px; color: var(--ink); line-height: 1.45; font-weight: 500; }
+  .pool-tags { font-size: 11px; color: var(--ink-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pool-badge { font-style: normal; font-size: 10px; font-weight: 600; line-height: 1.6; padding: 1px 8px;
+    border-radius: 999px; margin-left: 6px; vertical-align: 1px; letter-spacing: .04em; }
+  .pool-badge.dh { background: linear-gradient(135deg, #FF6B6B 0%, #FF9A62 100%); color: #fff;
+    box-shadow: 0 3px 8px -4px rgba(255, 107, 107, .7); }
+  .pool-badge.ev { background: var(--pp-pill); color: var(--pp-pill-ink); }
+  .pool-mini { display: flex; justify-content: center; }
+  .pool-spark { display: block; width: 76px; height: 22px; overflow: visible; }
+  .pool-probs { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 10px;
+    color: var(--ink-3); justify-content: flex-end; }
+  .pool-probs em { font-style: normal; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .pool-probs .pb { width: 24px; }
+  .pb { height: 4px; border-radius: 999px; }
+  .pb i { border-radius: 999px; background: linear-gradient(90deg, var(--pp-amber), #ffc97a); }
+  .pb.hot i { background: linear-gradient(90deg, var(--pp-accent-2), #ff9a62); }
+
+  /* 事件卡片 */
+  .ev-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
+  .ev-card { border: 1px solid var(--pp-line); border-radius: 16px; padding: 15px 18px 13px; min-width: 0;
+    background: linear-gradient(180deg, var(--pp-card) 0%, var(--pp-card-2) 100%);
+    transition: box-shadow .2s ease, border-color .2s ease, transform .2s ease; }
+  .ev-card:hover { border-color: var(--pp-line-2); box-shadow: var(--pp-shadow); transform: translateY(-1px); }
+  .ev-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .ev-name { font-size: 15px; font-weight: 600; color: var(--ink); margin-right: 4px; letter-spacing: .01em; }
+  .ev-tag { font-size: 10px; padding: 1px 8px; border-radius: 999px; line-height: 1.7; white-space: nowrap;
+    font-weight: 600; letter-spacing: .03em; }
+  .ev-tag.t-long { background: linear-gradient(135deg, #FF6B6B, #FF9A62); color: #fff; }
+  .ev-tag.t-mid { background: linear-gradient(135deg, #6C5CE7, #9C8CFF); color: #fff; }
+  .ev-tag.t-short { background: var(--pp-pill); color: var(--pp-pill-ink); }
+  .ev-tag.st-now { background: rgba(18, 165, 148, .12); color: #0e8f80; }
+  .ev-tag.st-now::before { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 50%;
+    background: var(--pp-teal); margin-right: 4px; vertical-align: 1px; }
+  .ev-tag.st-today { background: rgba(240, 166, 58, .16); color: #b87a17; }
+  .ev-tag.st-old { background: transparent; border: 1px solid var(--pp-line-2); color: var(--ink-3); font-weight: 400; }
+  .ev-tag.hit { background: var(--pp-tint-2); color: var(--pp-accent-2); border: 1px solid rgba(255, 107, 107, .35); }
+  [data-theme="dark"] .ev-tag.st-now { color: #4fd6c6; }
+  [data-theme="dark"] .ev-tag.st-today { color: #f2b455; }
+  .ev-stats { font-size: 11px; color: var(--ink-3); margin: 8px 0 9px;
+    font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .ev-bars { display: flex; align-items: flex-end; gap: 3px; height: 26px; padding-bottom: 2px;
+    border-bottom: 1px solid var(--pp-line); margin-bottom: 9px; }
+  .ev-bars i { flex: 1; max-width: 16px; display: block; border-radius: 3px 3px 0 0;
+    background: linear-gradient(180deg, var(--pp-accent) 0%, var(--pp-accent-soft) 100%); opacity: .8; }
+  .ev-rows { display: flex; flex-direction: column; gap: 6px; }
+  .ev-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; }
+  .ev-lab { font-size: 10px; color: var(--ink-4); margin-right: 3px; white-space: nowrap; letter-spacing: .04em; }
+  .ev-note { font-size: 10.5px; color: var(--ink-4); }
+  .ev-chip { font-size: 11px; padding: 2px 9px; border-radius: 999px; max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--pp-pill); color: var(--ink-2); }
+  .ev-chip.der { background: transparent; border: 1px solid var(--pp-line-2); color: var(--ink-3); }
+  .ev-chip.org { background: var(--pp-tint); color: var(--pp-pill-ink); font-weight: 600; }
+  .ev-chip.hit { background: var(--pp-card); color: var(--pp-pill-ink); font-weight: 600;
+    border: 1px solid var(--pp-line-2); }
+  .ev-hitrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 14px; }
+  .ev-archive { margin-top: 18px; font-size: 12px; }
+  .ev-archive summary { cursor: pointer; color: var(--ink-3); outline: none; display: inline-block;
+    padding: 5px 12px; border-radius: 999px; border: 1px solid var(--pp-line); background: var(--pp-card); }
+  .ev-archive summary:hover { color: var(--pp-accent); border-color: var(--pp-line-2); }
+  .ev-arch-list { list-style: none; margin: 10px 0 0; padding: 0; max-height: 280px; overflow: auto;
+    border-top: 1px solid var(--pp-line); }
+  .ev-arch-row { display: flex; gap: 10px; align-items: baseline; padding: 7px 6px;
+    border-bottom: 1px dashed var(--pp-line); font-size: 12px; border-radius: 6px; }
+  .ev-arch-row:hover { background: var(--pp-card-2); }
+  .ea-rank { width: 28px; text-align: right; flex: none; color: var(--pp-accent-soft);
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 600; }
+  .ea-name { flex: none; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+  .ea-meta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--ink-4); font-size: 11px; }
+  .pred-foot { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--pp-line);
+    font-size: 11px; color: var(--ink-4); line-height: 1.8; }
+  .pred-empty, .pred-empty-row { font-size: 12px; color: var(--ink-4); padding: 12px 0; list-style: none; }
+  @media (max-width: 980px) {
+    .ev-grid { grid-template-columns: 1fr; }
+    .pool-row { grid-template-columns: 64px minmax(0, 1fr) 70px; }
+    .pool-probs { grid-column: 2 / -1; justify-content: flex-start; padding-bottom: 4px; }
+  }
 </style>
 </head>
 <body data-page-node-id="0mxFMzQJdpbVz4UNyAJQZN">
@@ -761,6 +920,8 @@
 
 <script>
 
+
+
   // ===== 渲染逻辑：拉取平台数据（微博/抖音：hotspots.json + authors.json）=====
   (function () {
     const listEl = document.getElementById('trend-list');
@@ -774,15 +935,19 @@
     let DATA = { items: [], clusters: [], summary: {} };
     let AUTHORS = { topics: {} };
     let PRED = { available: false, items: {}, boards: {}, backtest: {} };
+    let PH = { series: {}, entered: {} };
+    let EV = { events: [], archive: [] };
 
     // 平台 → 数据文件 + 兜底文案（微博为基准平台；抖音复刻同构，作者来自话题页横滑精选位）
     const PLATFORMS = {
       微博: {
         hot: 'data/hotspots.json', auth: 'data/authors.json', pred: 'data/predictions_weibo.json',
+        ph: 'data/pred_history_weibo.json',
         empty: '本轮未采集到该话题的作者（话题页未渲染或风控），可点击右侧「话题聚合页」前往微博查看。'
       },
       抖音: {
         hot: 'data/douyin_hotspots.json', auth: 'data/douyin_authors.json', pred: 'data/predictions_douyin.json',
+        ph: 'data/pred_history_douyin.json',
         empty: '本轮未采集到该话题的作者（该话题在抖音没有横滑精选位，即无媒体/机构参与内容）。可点击右侧「话题聚合页」前往抖音查看。'
       }
     };
@@ -1396,7 +1561,176 @@
       if (DATA.updated_at) updateEl.textContent = '更新于 ' + DATA.updated_at;
     }
 
-    // 趋势预测板块：四个榜单（领跑 / 潜在爆发 / 新上榜 / 跨平台共振）+ 回测口径
+    // ===== 趋势预测：黑马预测曲线 + 大热门预选池（按时序）+ 大热门事件簇 =====
+    const PC_PALETTE = ['#6C5CE7', '#FF6B6B', '#12A594', '#F0A63A', '#B25BD6', '#3B9AE1'];
+    const pct = v => Math.round((Number(v) || 0) * 100) + '%';
+    const _parseT = s => new Date(String(s).replace(' ', 'T')).getTime();
+    const _hhmm = s => String(s || '').slice(11, 16);
+
+    function _niceCeil(v) {
+      const steps = [0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0];
+      for (let i = 0; i < steps.length; i++) if (v <= steps[i]) return steps[i];
+      return 1.0;
+    }
+
+    // 某词条的样本外轨迹：[[t, p6h, p24h, pos], ...]
+    function predSeries(title) {
+      const arr = (PH && PH.series && PH.series[title]) || [];
+      return arr.filter(p => Array.isArray(p) && p.length >= 4);
+    }
+
+    // 多折线：x = 时间，y = p24h；同一标题时间断档 > 6h 断开（不硬连）
+    function predCurveSvg(cands) {
+      const W = 1120, H = 250, L = 48, R = 16, T = 12, B = 26;
+      const lines = cands.map((x, i) => ({
+        x: x, color: PC_PALETTE[i % PC_PALETTE.length], pts: predSeries(x.title)
+      })).filter(l => l.pts.length);
+      if (!lines.length) return { empty: true };
+      let t0 = Infinity, t1 = -Infinity, vmax = 0;
+      lines.forEach(l => l.pts.forEach(p => {
+        const t = _parseT(p[0]);
+        if (t < t0) t0 = t;
+        if (t > t1) t1 = t;
+        if (p[2] > vmax) vmax = p[2];
+      }));
+      if (!isFinite(t0) || !isFinite(t1)) return { empty: true };
+      if (t1 - t0 < 3600e3) { t0 -= 1800e3; t1 += 1800e3; }
+      const ymax = _niceCeil(vmax * 1.12 || 0.02);
+      const X = t => L + (t - t0) / (t1 - t0) * (W - L - R);
+      const Y = v => T + (1 - Math.min(v, ymax) / ymax) * (H - T - B);
+      let g = '';
+      for (let i = 0; i <= 4; i++) {
+        const v = ymax * i / 4, yy = Y(v).toFixed(1);
+        g += '<line x1="' + L + '" y1="' + yy + '" x2="' + (W - R) + '" y2="' + yy + '" class="pc-grid"/>'
+          + '<text x="' + (L - 6) + '" y="' + (Number(yy) + 3) + '" text-anchor="end" class="pc-axis">'
+          + (Math.round(v * 1000) / 10) + '%</text>';
+      }
+      const multiDay = (t1 - t0) > 36 * 3600e3;
+      for (let i = 0; i <= 4; i++) {
+        const t = t0 + (t1 - t0) * i / 4, d = new Date(t);
+        const hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+        const lab = multiDay ? ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) + ' ' + hm : hm;
+        g += '<text x="' + X(t).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" class="pc-axis">' + lab + '</text>';
+      }
+      lines.forEach(l => {
+        let d = '', pen = false, prevT = null;
+        l.pts.forEach(p => {
+          const t = _parseT(p[0]), px = X(t).toFixed(1), py = Y(p[2]).toFixed(1);
+          if (!pen || (prevT !== null && t - prevT > 6 * 3600e3)) { d += 'M' + px + ' ' + py; pen = true; }
+          else d += 'L' + px + ' ' + py;
+          prevT = t;
+        });
+        g += '<path d="' + d + '" fill="none" stroke="' + l.color + '" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" opacity="0.92"/>';
+        const lp = l.pts[l.pts.length - 1];
+        g += '<circle cx="' + X(_parseT(lp[0])).toFixed(1) + '" cy="' + Y(lp[2]).toFixed(1) + '" r="5" fill="' + l.color + '" opacity="0.18"/>'
+          + '<circle cx="' + X(_parseT(lp[0])).toFixed(1) + '" cy="' + Y(lp[2]).toFixed(1) + '" r="3" fill="' + l.color + '" stroke="var(--pp-card)" stroke-width="1.5"/>';
+      });
+      const legend = lines.map((l, i) =>
+        '<span class="pc-leg" title="' + escapeHtml(l.x.title) + '"><i style="background:' + l.color + '"></i>'
+        + '<b>' + (i + 1) + '</b>' + escapeHtml(l.x.title) + '<em>' + pct(l.x.p24h) + '</em></span>').join('');
+      return { svg: g, legend: legend, empty: false };
+    }
+
+    // 行内迷你折线（按轮次序号，y = p24h）
+    function sparkline(pts) {
+      const w = 76, h = 22, pad = 3;
+      if (!pts.length) return '<svg class="pool-spark" width="' + w + '" height="' + h + '"></svg>';
+      const mx = Math.max(0.01, ...pts.map(p => p[2]));
+      const n = pts.length;
+      const X = i => pad + (n === 1 ? (w - 2 * pad) / 2 : i / (n - 1) * (w - 2 * pad));
+      const Y = v => h - pad - (v / mx) * (h - 2 * pad);
+      const d = pts.map((p, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(p[2]).toFixed(1)).join('');
+      const lp = pts[n - 1];
+      return '<svg class="pool-spark" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img">'
+        + '<path d="' + d + '" fill="none" stroke="' + (n > 1 ? 'var(--pp-accent)' : 'var(--ink-4)') + '" stroke-width="1.6" stroke-linejoin="round"/>'
+        + '<circle cx="' + X(n - 1).toFixed(1) + '" cy="' + Y(lp[2]).toFixed(1) + '" r="2.2" fill="var(--pp-accent-2)"/></svg>';
+    }
+
+    // 大热门预选池：按入池时间（时）升序 —— 时间轴上的序
+    function renderPool() {
+      const pool = (PRED.pool || []).slice();
+      if (!pool.length) return '<div class="pred-empty-row">本轮暂无预选池数据</div>';
+      pool.sort((a, b) => String(a.entered || '').localeCompare(String(b.entered || '')) || (b.p24h - a.p24h));
+      const rows = pool.map(x => {
+        const pts = predSeries(x.title);
+        const ev = x.ev ? '<span class="pool-badge ev" title="归入事件簇「' + escapeHtml(x.ev.name) + '」">' + escapeHtml(x.ev.name) + ' 事件</span>' : '';
+        return '<li class="pool-row' + (x.dark ? ' dark' : '') + '">'
+          + '<span class="pool-time">' + escapeHtml(_hhmm(x.entered)) + '<small>' + escapeHtml(String(x.entered || '').slice(5, 10)) + ' 入池</small></span>'
+          + '<span class="pool-main">'
+          +   '<span class="pool-title">' + escapeHtml(x.title)
+          +     (x.dark ? '<em class="pool-badge dh">黑马</em>' : '') + ev + '</span>'
+          +   '<span class="pool-tags">#' + (x.pos || '—')
+          +     (x.domain ? ' · ' + escapeHtml(x.domain) : '')
+          +     ' · 连续 ' + (x.streak || 1) + ' 轮'
+          +     (x.x ? ' · 跨平台共振 ' + x.x : '')
+          +     (pts.length > 1 ? ' · 曲线 ' + pts.length + ' 点' : ' · 刚入池') + '</span>'
+          + '</span>'
+          + '<span class="pool-mini">' + sparkline(pts) + '</span>'
+          + '<span class="pool-probs">'
+          +   '<span class="pb"><i style="width:' + Math.round((x.p6h || 0) * 100) + '%"></i></span><em>6h ' + pct(x.p6h) + '</em>'
+          +   '<span class="pb hot"><i style="width:' + Math.round((x.p24h || 0) * 100) + '%"></i></span><em>24h ' + pct(x.p24h) + '</em>'
+          + '</span></li>';
+      }).join('');
+      return '<ol class="pool-list">' + rows + '</ol>';
+    }
+
+    // 大热门事件 · 词条簇（含衍生关系）
+    function renderEvents() {
+      const evs = ((EV && EV.events) || []).slice();
+      if (!evs.length) return '<div class="pred-empty-row">事件簇尚未生成（每周重训时产出 data/events.json）</div>';
+      const nowHit = {};
+      (PRED.pool || []).forEach(x => { if (x.ev) nowHit[x.ev.id] = true; });
+      evs.sort((a, b) => (b.score - a.score));
+      const hitEvs = evs.filter(e => nowHit[e.id]);
+      const top = evs.slice(0, 6);
+      const tierCls = t => t === '长期' ? 't-long' : (t === '中期' ? 't-mid' : 't-short');
+      const stCls = s => s === '进行中' ? 'st-now' : (s === '今日活跃' ? 'st-today' : 'st-old');
+      const chip = m => {
+        const lag = m.derived
+          ? (m.lag_h >= 24 ? '+' + Math.round(m.lag_h / 24) + '天 ' : '+' + Math.round(m.lag_h) + 'h ')
+          : '';
+        return '<span class="ev-chip ' + (m.derived ? 'der' : 'org') + '" title="'
+          + escapeHtml((m.first || '') + ' · ' + m.platform + ' · ' + m.rounds + ' 轮 · 最好 #' + (m.min_pos || '—')) + '">'
+          + escapeHtml(lag + m.title) + '</span>';
+      };
+      const cards = top.map(e => {
+        const ser = e.series || [];
+        const mx = Math.max(1, ...ser.map(s => s[1]));
+        const bars = ser.map(s => '<i title="' + s[0] + ' · ' + s[1] + ' 轮' + (s[2] ? ' · 最高 #' + s[2] : '') + '" style="height:'
+          + Math.max(2, Math.round(s[1] / mx * 22)) + 'px"></i>').join('');
+        const derived = (e.members || []).filter(m => m.derived).slice(-6).reverse();
+        const origins = (e.members || []).filter(m => m.role === '起源').slice(0, 3);
+        const linked = (e.members || []).filter(m => m.role === '关联').length;
+        return '<div class="ev-card">'
+          + '<div class="ev-head"><span class="ev-name">' + escapeHtml(e.name) + '</span>'
+          + '<span class="ev-tag ' + tierCls(e.tier) + '">' + escapeHtml(e.tier) + '</span>'
+          + '<span class="ev-tag ' + stCls(e.status) + '">' + escapeHtml(e.status) + '</span>'
+          + (nowHit[e.id] ? '<span class="ev-tag hit">本轮预选池命中</span>' : '') + '</div>'
+          + '<div class="ev-stats">跨 ' + e.span_days + ' 天 · 在榜 ' + e.rounds + ' 轮 · ' + e.titles + ' 条词条 · 最高 #' + (e.peak_pos || '—')
+          + ' · ' + (e.platforms || []).map(p => p === 'weibo' ? '微博' : '抖音').join('+') + '</div>'
+          + '<div class="ev-bars">' + bars + '</div>'
+          + '<div class="ev-rows">'
+          + (origins.length ? '<div class="ev-line"><span class="ev-lab">起源</span>' + origins.map(chip).join('') + '</div>' : '')
+          + (derived.length ? '<div class="ev-line"><span class="ev-lab">衍生 ' + (e.derived_n || 0) + ' 条</span>' + derived.map(chip).join('') + '</div>' : '')
+          + (linked ? '<div class="ev-line"><span class="ev-lab">关联 ' + linked + ' 条</span><span class="ev-note">未含锚点词的周边词条</span></div>' : '')
+          + '</div></div>';
+      }).join('');
+      const arch = ((EV && EV.archive) || []).slice(0, 150);
+      const archRows = arch.map((e, i) => '<li class="ev-arch-row" title="' + escapeHtml(e.first + ' ~ ' + e.last + ' · ' + e.titles + ' 条词条 · 衍生 ' + e.derived_n + ' 条') + '">'
+        + '<span class="ea-rank">' + (i + 1) + '</span>'
+        + '<span class="ea-name">' + escapeHtml(e.name) + '</span>'
+        + '<span class="ea-meta">' + e.first.slice(5, 10) + ' ~ ' + e.last.slice(5, 10) + ' · ' + e.rounds + ' 轮 · ' + e.titles + ' 条</span>'
+        + '<span class="ev-tag ' + tierCls(e.tier) + '">' + escapeHtml(e.tier) + '</span></li>').join('');
+      const hitRow = hitEvs.length
+        ? '<div class="ev-hitrow"><span class="ev-lab">本轮预选池命中事件</span>' + hitEvs.map(e =>
+            '<span class="ev-chip hit" title="' + escapeHtml('得分 ' + e.score + ' · 跨 ' + e.span_days + ' 天 · 在榜 ' + e.rounds + ' 轮 · ' + e.titles + ' 条词条') + '">'
+            + escapeHtml(e.name) + '</span>').join('') + '</div>'
+        : '';
+      return hitRow + '<div class="ev-grid">' + cards + '</div>'
+        + (arch.length ? '<details class="ev-archive"><summary>历史事件档案 · 在榜轮次 Top ' + arch.length + '（含已退潮的中长周期事件）</summary>'
+          + '<ol class="ev-arch-list">' + archRows + '</ol></details>' : '');
+    }
+
     function renderPredict() {
       const root = document.getElementById('pred-panel');
       if (!root) return;
@@ -1405,38 +1739,22 @@
         root.innerHTML = '<div class="pred-empty">本轮暂无预测数据（预测模型尚未产出，或本轮数据刷新中）</div>';
         return;
       }
-      const pct = v => Math.round((Number(v) || 0) * 100) + '%';
       const bt = pr.backtest || {};
       const b6 = bt.p6h || {}, b24 = bt.p24h || {};
-      const boards = pr.boards || {};
-      const COLS = [
-        { key: 'leaders', t: '最可能持续爆', s: '全部词条 · 按 24h 爆发概率排序' },
-        { key: 'movers', t: '潜在黑马', s: '当前榜位 #11 以后 · 按 24h 爆发概率排序' },
-        { key: 'newcomers', t: '新上榜', s: '连续在榜 ≤1 轮 · 按 6h 留榜概率排序' },
-        { key: 'resonance', t: '跨平台共振', s: '与另一平台热榜共享核心话题词' }
-      ];
-      const colHtml = COLS.map(c => {
-        const rows = boards[c.key] || [];
-        const body = rows.length ? rows.map((x, i) =>
-          '<li class="pred-row">'
-          + '<span class="pred-idx">' + (i + 1) + '</span>'
-          + '<span class="pred-main">'
-          +   '<span class="pred-title">' + escapeHtml(x.title) + '</span>'
-          +   '<span class="pred-tags">#' + (x.pos || '—')
-          +     (x.domain ? ' · ' + escapeHtml(x.domain) : '')
-          +     (c.key === 'resonance' && x.res ? ' · 命中「' + escapeHtml(x.res.kw) + '」' : '')
-          +   '</span>'
-          +   '<span class="pred-bars">'
-          +     '<span class="pb"><i style="width:' + Math.round((x.p6h || 0) * 100) + '%"></i></span>'
-          +     '<em>6h ' + pct(x.p6h) + '</em>'
-          +     '<span class="pb hot"><i style="width:' + Math.round((x.p24h || 0) * 100) + '%"></i></span>'
-          +     '<em>24h ' + pct(x.p24h) + '</em>'
-          +   '</span>'
-          + '</span></li>').join('') : '<li class="pred-empty-row">暂无符合条件的词条</li>';
-        return '<div class="pred-col">'
-          + '<div class="pred-col-head"><b>' + c.t + '</b><span>' + c.s + '</span></div>'
-          + '<ol class="pred-list">' + body + '</ol></div>';
-      }).join('');
+      // 黑马 → 预测曲线（不足 4 条用预选池靠前的补齐，最多 6 条）
+      const dark = (pr.dark_horses || []).slice().sort((a, b) => b.p24h - a.p24h);
+      const curveCands = dark.slice(0, 6);
+      if (curveCands.length < 4) {
+        (pr.pool || []).forEach(x => {
+          if (curveCands.length < 4 && !curveCands.some(c => c.title === x.title)) curveCands.push(x);
+        });
+      }
+      const withSeries = curveCands.filter(x => predSeries(x.title).length);
+      const cv = predCurveSvg(withSeries.length ? withSeries : curveCands);
+      const chartHtml = cv.empty
+        ? '<div class="pred-empty-row">暂无样本外预测轨迹（pred_history 未生成，或本周还没有词条进入预选池）</div>'
+        : '<div class="pred-chart"><div class="pred-legend">' + cv.legend + '</div>'
+          + '<svg class="pred-svg" viewBox="0 0 1120 250" preserveAspectRatio="xMidYMid meet" role="img" aria-label="黑马预测曲线">' + cv.svg + '</svg></div>';
       const btLine = '时间滚动回测（最近 ' + (b6.n_folds || 4) + ' 周逐周留出）· 6h 留榜 AP '
         + (b6.ap != null ? b6.ap : '—') + ' vs 榜位基线 ' + (b6.base_ap != null ? b6.base_ap : '—')
         + '（' + (b6.ap_lift != null ? b6.ap_lift + '×' : '—') + '）· 24h 爆发 AP '
@@ -1444,15 +1762,25 @@
         + '（' + (b24.ap_lift != null ? b24.ap_lift + '×' : '—') + '）';
       root.innerHTML = '<div class="pred-head"><div>'
         + '<div class="panel-kicker">Prediction</div>'
-        + '<h2>趋势预测 · 未来 6h / 24h</h2></div>'
+        + '<h2>趋势预测 · 大热门预选池</h2></div>'
         + '<div class="pred-meta">模型 ' + escapeHtml(pr.model || '—')
         + ' · 训练于 ' + escapeHtml(pr.trained_at || '—')
         + ' · 数据 ' + escapeHtml(pr.updated_at || '—') + '</div></div>'
-        + '<div class="pred-grid">' + colHtml + '</div>'
+        + '<div class="pred-blocks">'
+        +   '<div class="pred-block"><div class="pred-sub"><b>黑马预测曲线</b>'
+        +     '<span>预选池内黑马（榜位 #10 之后）· y＝p24h（24h 内成为大热门概率）· 最近 3 周逐周样本外滚动，每个点是当时模型能给出的概率</span></div>'
+        +     chartHtml + '</div>'
+        +   '<div class="pred-block"><div class="pred-sub"><b>大热门预选池</b>'
+        +     '<span>按入池时间（时）排序 · 每轮 p24h 前 ' + (pr.pool_k || 12) + ' 条 · 标「黑马」为入池时仍在 #10 之后</span></div>'
+        +     renderPool() + '</div>'
+        +   '<div class="pred-block"><div class="pred-sub"><b>大热门事件 · 词条簇提炼</b>'
+        +     '<span>同一事件的多条标题自动归并成簇；晚于簇起点 24h 出现标「衍生」；簇级跨度 ≥72h 且 ≥3 天判「长期」</span></div>'
+        +     renderEvents() + '</div>'
+        + '</div>'
         + '<div class="pred-foot">' + escapeHtml(btLine) + '<br>'
         + '口径：6h 留榜＝6 小时后仍在榜的概率；24h 爆发＝24h 内累计在榜轮数达到平台阈值的概率'
         + (pr.labels && pr.labels.p24h ? '（' + escapeHtml(pr.labels.p24h) + '）' : '')
-        + '。每轮随热榜在 CI 中直接推理，不调用大模型。</div>';
+        + '。每轮随热榜在 CI 中直接推理，不调用大模型；事件簇为「锚点关键词 + 时间相邻」启发式聚类，可能存在少量误归并。</div>';
     }
 
     // 展开 / 收起（事件委托）
@@ -1482,12 +1810,16 @@
       Promise.all([
         fetch(cfg.hot, opts).then(r => r.ok ? r.json() : {}).catch(() => ({})),
         fetch(cfg.auth, { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({})),
-        fetch(cfg.pred, { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}))
-      ]).then(([h, a, p]) => {
+        fetch(cfg.pred, { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({})),
+        fetch(cfg.ph, { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({})),
+        fetch('data/events.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}))
+      ]).then(([h, a, p, ph, ev]) => {
         clearTimeout(timer);
         DATA = h || DATA;
         AUTHORS = a || { topics: {} };
         PRED = p || { available: false, items: {}, boards: {}, backtest: {} };
+        PH = ph || { series: {}, entered: {} };
+        EV = ev || { events: [], archive: [] };
         renderList(search.value.trim());
         renderStats();
         renderBubbles();
@@ -1519,7 +1851,6 @@
     // 明暗主题切换后重绘气泡图（坐标轴/网格/标注色读取 CSS 变量，需按主题刷新）
     document.addEventListener('themechange', () => renderBubbles());
   })();
-
 </script>
 <script src="assets/theme.js"></script>
 

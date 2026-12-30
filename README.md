@@ -36,7 +36,7 @@
 
 ![展开词条 · 热门参与作者](assets/trends-authors.png)
 
-### 趋势预测 · 未来 6h / 24h（P1）
+### 趋势预测 · 大热门预选池（P1）
 
 每条词条在卡片与气泡提示上显示两个校准概率：
 
@@ -45,9 +45,15 @@
 | **6h 留榜** | 6 小时后（±1h 对齐）仍在榜 | 0.51 vs 0.17（2.97×） | 0.77 vs 0.60（1.28×） |
 | **24h 爆发** | 24h 内累计在榜 ≥ 平台阈值（微博 6 轮 / 抖音 16 轮） | 0.27 vs 0.12（2.26×） | 0.38 vs 0.17（2.23×） |
 
-- 页面顶部新增 **Prediction 板块**：最可能持续爆 / 潜在黑马（榜位 #11 以后）/ 新上榜 / 跨平台共振 四个榜单
+页面顶部 **Prediction 板块**分三块：
+
+1. **黑马预测曲线**：预选池内黑马（入池时榜位仍在 #10 之后）的 p24h 样本外轨迹折线；最近 3 周逐周滚动，每点都是当时模型能给出的概率（`data/pred_history_*.json`）
+2. **大热门预选池**：每轮按 p24h 取 Top 12，**按首次入池时间（时）排序**；行内带 mini 预测曲线、6h/24h 概率条，标「黑马」与所属事件簇
+3. **大热门事件 · 词条簇提炼**：同一事件的多条标题自动归并成簇（`data/events.json`），标出「起源 / 衍生（+滞后时长）」，簇级跨度 ≥72h 且 ≥3 天判长期；如「Anthropic 销毁书籍 → 知识禁运 → 收书 85 万公斤 → 焚书运动 → 全球程序员反击 Anthropic（+14 天衍生）」
+
 - 模型：LightGBM 二分类 + 保序回归校准；特征全部来自本轮快照（榜位、热度、相对热度、在榜时长、连续轮数、榜位斜率、热度增速、领域、情感、形态、标签强度、同簇规模…）
 - 验证：**时间滚动回测**（最近 4 周逐周留出，训练只用标签已成熟的更早样本）；随机切分会泄漏未来，不做
+- 事件簇：`scripts/events.py`，锚点关键词（英文词 + 核心话题词）+ 时间相邻（96h）并查集聚类，跨平台共享锚点且时间重叠（±72h）合并；启发式，可能有少量误归并
 - 训练：`scripts/train_predictor.py`（数据来自 git 历史里的每轮 hotspots.json，`scripts/build_panel.py` 重建面板）
 - 推理：`scripts/predict.py`，每小时在 CI 里轻量运行，不调用大模型
 
@@ -66,8 +72,8 @@
 - 全流程跑在 GitHub Actions 的免费 runner 上，**零服务器、零费用**
 - 任一环节失败自动跳过、下一轮补齐；整轮成功率 < 50% 时保留上一份完整数据
 - 数据文件：`data/hotspots.json`（微博）、`data/douyin_hotspots.json`（抖音），
-  情感 `sentiment.json`、作者 `authors.json`、历史 `history.json`、预测 `predictions_*.json`
-- 预测模型：`data/model_*`（LightGBM），由每周一 `hotspot-retrain.yml` 回溯 git 历史重训并时间滚动回测
+  情感 `sentiment.json`、作者 `authors.json`、历史 `history.json`、预测 `predictions_*.json`、事件簇 `events.json`、样本外预测历史 `pred_history_*.json`
+- 预测模型：`data/model_*`（LightGBM），由每周一 `hotspot-retrain.yml` 回溯 git 历史重训并时间滚动回测，同时刷新 `events.json` 与 `pred_history_*.json`
 
 ---
 

@@ -2,7 +2,9 @@ name: 趋势预测 · 每周重训
 
 # 预测模型（LightGBM）的训练数据来自 git 历史里每个 commit 的 data/*hotspots.json，
 # 不是线上文件。每周一（UTC 04:00 / 北京时间 12:00）回溯一遍全量历史：
-#   重建逐轮面板 → 时间滚动回测（最近 4 周逐周留出）→ 重训 p6h / p24h → 提交模型与指标。
+#   重建逐轮面板 → 时间滚动回测（最近 4 周逐周留出）→ 重训 p6h / p24h
+#   → 提炼大热门事件簇（data/events.json）→ 生成最近 3 周样本外预测历史（data/pred_history_*.json）
+#   → 提交模型、指标与预测附加数据。
 # 每小时的 hotspot-weibo / hotspot-douyin workflow 只做推理（scripts/predict.py），不重训。
 on:
   schedule:
@@ -57,17 +59,30 @@ jobs:
           python scripts/train_predictor.py --platform weibo --panel panel/weibo_panel.jsonl
           python scripts/train_predictor.py --platform douyin --panel panel/douyin_panel.jsonl
 
-      - name: 提交模型与回测指标
+      # 事件簇：同一事件的多条标题归并（锚点关键词 + 时间相邻 + 跨平台合并），带衍生关系与生命周期
+      - name: 提炼大热门事件簇
+        run: python scripts/events.py --panel-dir panel --out data/events.json
+
+      # 样本外预测历史：最近 3 周逐周滚动（每折只用折起点 24h 前样本训练），给黑马画预测曲线用
+      - name: 生成样本外预测历史
+        run: |
+          python scripts/pred_history.py --platform weibo --panel panel/weibo_panel.jsonl
+          python scripts/pred_history.py --platform douyin --panel panel/douyin_panel.jsonl
+
+      - name: 提交模型、回测指标与预测附加数据
         run: |
           set -e
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           ADD=""
           for f in data/model_weibo_p6h.txt data/model_weibo_p24h.txt data/model_weibo_meta.json \
-                   data/model_douyin_p6h.txt data/model_douyin_p24h.txt data/model_douyin_meta.json; do
+                   data/model_douyin_p6h.txt data/model_douyin_p24h.txt data/model_douyin_meta.json \
+                   data/events.json data/pred_history_weibo.json data/pred_history_douyin.json; do
             if [ -f "$f" ]; then ADD="$ADD $f"; else echo "[skip] $f 不存在"; fi
           done
-          for f in data/model_weibo_meta.json data/model_douyin_meta.json; do
+          for f in data/model_weibo_meta.json data/model_douyin_meta.json \
+                   data/events.json data/pred_history_weibo.json data/pred_history_douyin.json; do
+            [ -f "$f" ] || continue
             python -c "import json,sys; json.load(open(sys.argv[1], encoding='utf-8'))" "$f" 2>/dev/null \
               || { echo "[skip] $f JSON 损坏，本轮不提交"; exit 0; }
           done
@@ -76,7 +91,7 @@ jobs:
             echo "模型无变化，跳过提交"
             exit 0
           fi
-          git commit -m "model: 每周重训趋势预测模型 $(TZ=Asia/Shanghai date +'%Y-%m-%d')"
+          git commit -m "model: 每周重训趋势预测模型 + 事件簇/预测历史 $(TZ=Asia/Shanghai date +'%Y-%m-%d')"
           for i in 1 2 3 4 5; do
             git pull --rebase --autostash origin main || true
             if git push; then

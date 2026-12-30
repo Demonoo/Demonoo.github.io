@@ -29,6 +29,8 @@ PLATFORM_FILES = {
     "douyin": {"hot": "douyin_hotspots.json", "other": "hotspots.json", "out": "predictions_douyin.json"},
 }
 
+POOL_K = 12  # 大热门预选池：按 p24h 取前 K 条（与 pred_history.py 的池子口径一致）
+
 STOP_KW = {"男子", "女子", "女孩", "男孩", "女生", "男生", "老人", "官方", "通报",
            "回应", "声明", "网友", "专家", "媒体", "后续", "进展", "曝光", "视频",
            "直播", "热搜", "评论", "一个", "什么", "为什么", "怎么", "这些", "那些"}
@@ -95,6 +97,27 @@ def _apply_calib(calib, p):
     return ys[lo] + w * (ys[hi] - ys[lo])
 
 
+
+
+def _load_json(name):
+    try:
+        with open(os.path.join(DATA_DIR, name), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _match_event(title, events):
+    """当前词条 → 所属事件簇（按锚点在标题中是否出现，命中取最长锚点）。"""
+    low = title.lower()
+    best = None
+    for e in events:
+        for a in e.get("anchors") or [e.get("anchor") or ""]:
+            if a and len(a) >= 2 and a.lower() in low:
+                if best is None or len(a) > best[0]:
+                    best = (len(a), e)
+    return best[1] if best else None
+
 def predict(platform):
     cfg = PLATFORM_FILES[platform]
     out_path = os.path.join(DATA_DIR, cfg["out"])
@@ -142,12 +165,23 @@ def predict(platform):
     other_kw, other_at = _other_keywords(cfg["other"])
     reso = _resonance(items, other_kw)
 
+    # 事件簇（每周重训产出）与入池时间（pred_history 产出）
+    ev_file = _load_json("events.json")
+    ev_all = (ev_file.get("events") or []) + (ev_file.get("archive") or [])
+    ph = _load_json(f"pred_history_{platform}.json")
+    entered_map = ph.get("entered") or {}
+
     out_items = {}
+    item_event = {}
     for i, it in enumerate(items):
         rec = {"p6h": round(preds["p6h"][i], 4), "p24h": round(preds["p24h"][i], 4),
                "pos": it.get("榜位"), "streak": it.get("连续轮数")}
         if it["title"] in reso:
             rec["x"] = reso[it["title"]]["n"]
+        ev = _match_event(it["title"], ev_all)
+        if ev is not None:
+            rec["ev"] = ev["id"]
+            item_event[it["title"]] = ev
         out_items[it["title"]] = rec
 
     def brief(it):
@@ -166,6 +200,26 @@ def predict(platform):
     resonance = sorted([it for it in items if it["title"] in reso],
                        key=lambda it: (-reso[it["title"]]["n"], -out_items[it["title"]]["p24h"]))[:8]
 
+    # 大热门预选池（按 p24h 取 Top K），并标注黑马（榜位 >10 或新上榜）
+    def pool_brief(it):
+        t = it["title"]
+        r = out_items[t]
+        ev = item_event.get(t)
+        return {"title": t, "pos": it.get("榜位"), "hot": it.get("热度"),
+                "p6h": r["p6h"], "p24h": r["p24h"],
+                "domain": it.get("创作领域") or "",
+                "streak": it.get("连续轮数"), "x": r.get("x", 0),
+                "entered": entered_map.get(t) or updated_at,
+                "dark": bool((it.get("榜位") or 99) > 10),
+                "ev": ({"id": ev["id"], "name": ev["name"], "tier": ev["tier"],
+                        "rounds": ev["rounds"], "titles": ev["titles"],
+                        "span_h": ev["span_h"], "derived_n": ev["derived_n"]} if ev else None)}
+
+    pool_sorted = sorted(items, key=lambda it: (-out_items[it["title"]]["p24h"],
+                                                -out_items[it["title"]]["p6h"]))[:POOL_K]
+    pool = [pool_brief(it) for it in pool_sorted]
+    dark_horses = [x for x in pool if x["dark"]]
+
     bt_sum = {}
     for name in ("p6h", "p24h"):
         s = (meta.get("backtest", {}).get(name, {}) or {}).get("summary", {}) or {}
@@ -183,6 +237,9 @@ def predict(platform):
         "n": len(items),
         "other_updated_at": other_at,
         "items": out_items,
+        "pool_k": POOL_K,
+        "pool": pool,
+        "dark_horses": dark_horses,
         "boards": {
             "leaders": [brief(it) for it in leaders],
             "movers": [brief(it) for it in movers],

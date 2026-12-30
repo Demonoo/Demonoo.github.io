@@ -26,3 +26,6 @@ data/douyin_raw_hotspots.json
 # 运行时由 scripts/sentiment.py 从 hf-mirror.com 下载并缓存到 models/hf-cache/
 # 该目录由 GitHub Actions 的 actions/cache 持久化，缓存命中时无需重新下载
 models/
+
+# 逐轮面板（build_panel.py 本地/CI 生成的中间产物，不提交）
+panel/
