@@ -76,8 +76,8 @@
   │                                    · B站：官方热搜 JSON 50 条（带 heat_score）
   │                                    · Reddit：r/popular hot + r/all top 日榜 + 5 个热门版块 compact 列表，
   │                                      按来源优先级去重；无公开热度值，热度=名次折算分 1e6/pos^0.7
-  │                                    · X：trends24.in 全球 + 美国 + 韩国 3 个榜单，
-  │                                      帖文量（19K/1.2M）折算榜内相对热度（韩国榜无帖文量按名次折算），三榜合并取 50
+  │                                    · X：trends24.in 全球 + 美国 2 个榜单，
+  │                                      帖文量（19K/1.2M）折算榜内相对热度，两榜合并取 50
   ├─ 情感三分类        sentiment.py    B站中文模型；Reddit 英文模型（twitter-roberta）；X 多语种模型（twitter-xlm-roberta）
   ├─ 热点基因分析      analyze.py      Agnes 3.0 Flash（与微博/抖音同一套口径）
   ├─ 趋势预测          predict.py      模型未就绪时写 available=false，页面显示「暂无预测数据」

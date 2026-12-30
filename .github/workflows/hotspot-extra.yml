@@ -4,7 +4,7 @@ name: 热榜分析 · B站 / Reddit / X（AnySearch 检索）
 #   · B站：官方热搜 JSON（50 条，带 heat_score）
 #   · Reddit：r/popular hot + r/all top 日榜 + 5 个热门版块 compact 列表（无公开热度值，
 #     热度用名次折算分 1e6/pos^0.7，只在本平台内比较）
-#   · X：trends24.in 全球 + 美国 + 韩国 3 个榜单
+#   · X：trends24.in 全球 + 美国 2 个榜单
 #     （帖文量折算榜内相对热度，跨区合并去重取 50）
 # 节奏：每 2 小时一轮（比微博/抖音的每小时慢一档，控制 Agnes 调用量：每轮约 150 次）
 #   · 自链式：本轮跑完 → 睡到下一个偶数小时 :43 → 用 GITHUB_TOKEN 触发下一轮
