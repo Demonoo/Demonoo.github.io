@@ -922,6 +922,7 @@
 
 
 
+
   // ===== 渲染逻辑：拉取平台数据（微博/抖音：hotspots.json + authors.json）=====
   (function () {
     const listEl = document.getElementById('trend-list');
@@ -1561,7 +1562,7 @@
       if (DATA.updated_at) updateEl.textContent = '更新于 ' + DATA.updated_at;
     }
 
-    // ===== 趋势预测：黑马预测曲线 + 大热门预选池（按时序）+ 大热门事件簇 =====
+    // ===== 趋势预测：黑马预测曲线 + 大热门事件簇（预选池仅作数据口径，不在前端展示）=====
     const PC_PALETTE = ['#6C5CE7', '#FF6B6B', '#12A594', '#F0A63A', '#B25BD6', '#3B9AE1'];
     const pct = v => Math.round((Number(v) || 0) * 100) + '%';
     const _parseT = s => new Date(String(s).replace(' ', 'T')).getTime();
@@ -1644,34 +1645,6 @@
       return '<svg class="pool-spark" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img">'
         + '<path d="' + d + '" fill="none" stroke="' + (n > 1 ? 'var(--pp-accent)' : 'var(--ink-4)') + '" stroke-width="1.6" stroke-linejoin="round"/>'
         + '<circle cx="' + X(n - 1).toFixed(1) + '" cy="' + Y(lp[2]).toFixed(1) + '" r="2.2" fill="var(--pp-accent-2)"/></svg>';
-    }
-
-    // 大热门预选池：按入池时间（时）升序 —— 时间轴上的序
-    function renderPool() {
-      const pool = (PRED.pool || []).slice();
-      if (!pool.length) return '<div class="pred-empty-row">本轮暂无预选池数据</div>';
-      pool.sort((a, b) => String(a.entered || '').localeCompare(String(b.entered || '')) || (b.p24h - a.p24h));
-      const rows = pool.map(x => {
-        const pts = predSeries(x.title);
-        const ev = x.ev ? '<span class="pool-badge ev" title="归入事件簇「' + escapeHtml(x.ev.name) + '」">' + escapeHtml(x.ev.name) + ' 事件</span>' : '';
-        return '<li class="pool-row' + (x.dark ? ' dark' : '') + '">'
-          + '<span class="pool-time">' + escapeHtml(_hhmm(x.entered)) + '<small>' + escapeHtml(String(x.entered || '').slice(5, 10)) + ' 入池</small></span>'
-          + '<span class="pool-main">'
-          +   '<span class="pool-title">' + escapeHtml(x.title)
-          +     (x.dark ? '<em class="pool-badge dh">黑马</em>' : '') + ev + '</span>'
-          +   '<span class="pool-tags">#' + (x.pos || '—')
-          +     (x.domain ? ' · ' + escapeHtml(x.domain) : '')
-          +     ' · 连续 ' + (x.streak || 1) + ' 轮'
-          +     (x.x ? ' · 跨平台共振 ' + x.x : '')
-          +     (pts.length > 1 ? ' · 曲线 ' + pts.length + ' 点' : ' · 刚入池') + '</span>'
-          + '</span>'
-          + '<span class="pool-mini">' + sparkline(pts) + '</span>'
-          + '<span class="pool-probs">'
-          +   '<span class="pb"><i style="width:' + Math.round((x.p6h || 0) * 100) + '%"></i></span><em>6h ' + pct(x.p6h) + '</em>'
-          +   '<span class="pb hot"><i style="width:' + Math.round((x.p24h || 0) * 100) + '%"></i></span><em>24h ' + pct(x.p24h) + '</em>'
-          + '</span></li>';
-      }).join('');
-      return '<ol class="pool-list">' + rows + '</ol>';
     }
 
     // 大热门事件 · 词条簇（含衍生关系）
@@ -1762,7 +1735,7 @@
         + '（' + (b24.ap_lift != null ? b24.ap_lift + '×' : '—') + '）';
       root.innerHTML = '<div class="pred-head"><div>'
         + '<div class="panel-kicker">Prediction</div>'
-        + '<h2>趋势预测 · 大热门预选池</h2></div>'
+        + '<h2>趋势预测 · 黑马曲线与热门事件</h2></div>'
         + '<div class="pred-meta">模型 ' + escapeHtml(pr.model || '—')
         + ' · 训练于 ' + escapeHtml(pr.trained_at || '—')
         + ' · 数据 ' + escapeHtml(pr.updated_at || '—') + '</div></div>'
@@ -1770,9 +1743,6 @@
         +   '<div class="pred-block"><div class="pred-sub"><b>黑马预测曲线</b>'
         +     '<span>预选池内黑马（榜位 #10 之后）· y＝p24h（24h 内成为大热门概率）· 最近 3 周逐周样本外滚动，每个点是当时模型能给出的概率</span></div>'
         +     chartHtml + '</div>'
-        +   '<div class="pred-block"><div class="pred-sub"><b>大热门预选池</b>'
-        +     '<span>按入池时间（时）排序 · 每轮 p24h 前 ' + (pr.pool_k || 12) + ' 条 · 标「黑马」为入池时仍在 #10 之后</span></div>'
-        +     renderPool() + '</div>'
         +   '<div class="pred-block"><div class="pred-sub"><b>大热门事件 · 词条簇提炼</b>'
         +     '<span>同一事件的多条标题自动归并成簇；晚于簇起点 24h 出现标「衍生」；簇级跨度 ≥72h 且 ≥3 天判「长期」</span></div>'
         +     renderEvents() + '</div>'
