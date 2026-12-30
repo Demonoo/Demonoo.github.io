@@ -740,7 +740,7 @@ def main():
     global RAW_PATH, SENTI_PATH, OUT_PATH, HISTORY_PATH, AUTHORS_PATH
 
     parser = argparse.ArgumentParser(description="热点基因分析（LLM 四维）")
-    parser.add_argument("--platform", choices=["weibo", "douyin", "bilibili", "reddit"], default="weibo")
+    parser.add_argument("--platform", choices=["weibo", "douyin", "bilibili", "reddit", "x"], default="weibo")
     args = parser.parse_args()
     # 各平台独立数据文件，在榜轨迹（history）也独立，避免跨平台词条混淆
     PLATFORM = args.platform
@@ -752,6 +752,8 @@ def main():
                      "bilibili_history.json", "bilibili_authors.json"),
         "reddit": ("reddit_raw_hotspots.json", "reddit_sentiment.json", "reddit_hotspots.json",
                    "reddit_history.json", "reddit_authors.json"),
+        "x": ("x_raw_hotspots.json", "x_sentiment.json", "x_hotspots.json",
+              "x_history.json", "x_authors.json"),
     }[PLATFORM]
     RAW_PATH = os.path.join(BASE, "data", _pf[0])
     SENTI_PATH = os.path.join(BASE, "data", _pf[1])
@@ -946,8 +948,10 @@ def main():
 
     # 失败保护：全量实时分析下，若整轮成功率过低（多为限流），
     # 保留上一份完整数据不覆盖，避免页面大面积空档；两种情况都不复用单条结果。
-    if prev_map and solid < len(items) * 0.5:
-        print(f"本轮仅 {solid}/{len(items)} 条分析成功（疑似限流），保留原有数据不覆盖",
+    # 新平台首次运行没有旧数据时同样适用：宁可本轮不产出，也不把 49/50 条空白的榜单推上线
+    if solid < len(items) * 0.5:
+        print(f"本轮仅 {solid}/{len(items)} 条分析成功（疑似限流），"
+              f"{'保留原有数据不覆盖' if prev_map else '跳过本轮写入'}",
               file=sys.stderr)
         sys.exit(0)
 

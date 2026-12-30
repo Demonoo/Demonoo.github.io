@@ -143,7 +143,7 @@ def build(platform, panel_path=None, out_path=None):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--platform", choices=["weibo", "douyin", "bilibili", "reddit"], required=True)
+    ap.add_argument("--platform", choices=["weibo", "douyin", "bilibili", "reddit", "x"], required=True)
     ap.add_argument("--panel", default=None)
     ap.add_argument("--out", default=None)
     a = ap.parse_args()

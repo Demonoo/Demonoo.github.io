@@ -19,6 +19,7 @@
   python scripts/sentiment.py --platform douyin   # 抖音
   python scripts/sentiment.py --platform bilibili # B站
   python scripts/sentiment.py --platform reddit   # Reddit（英文标题 → 英文情感模型）
+  python scripts/sentiment.py --platform x        # X（多语种趋势词 → 多语种 XLM-R 情感模型）
 """
 import os
 import sys
@@ -33,14 +34,18 @@ os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
 MODEL_ID = os.environ.get("SENTIMENT_MODEL", "senlou/weibo-sentiment-chinese-bert")
 # 英文情感模型（Reddit 标题全英文，中文微博模型不适用）
 MODEL_ID_EN = os.environ.get("SENTIMENT_MODEL_EN", "cardiffnlp/twitter-roberta-base-sentiment-latest")
+# X 全球趋势是多语种（日/英/泰/土耳其语…），用多语种推特情感模型
+MODEL_ID_X = os.environ.get("SENTIMENT_MODEL_X", "cardiffnlp/twitter-xlm-roberta-base-sentiment")
 CACHE_DIR = os.path.join(BASE, "models", "hf-cache")
 CACHE_DIR_EN = os.path.join(BASE, "models", "hf-cache-en")
+CACHE_DIR_X = os.path.join(BASE, "models", "hf-cache-x")
 
 PLATFORM_FILES = {
     "weibo": ("data/raw_hotspots.json", "data/sentiment.json"),
     "douyin": ("data/douyin_raw_hotspots.json", "data/douyin_sentiment.json"),
     "bilibili": ("data/bilibili_raw_hotspots.json", "data/bilibili_sentiment.json"),
     "reddit": ("data/reddit_raw_hotspots.json", "data/reddit_sentiment.json"),
+    "x": ("data/x_raw_hotspots.json", "data/x_sentiment.json"),
 }
 
 MAX_LEN = 128
@@ -80,7 +85,11 @@ def main():
     args = parser.parse_args()
     raw_rel, out_rel = PLATFORM_FILES[args.platform]
     raw_path, out_path = os.path.join(BASE, raw_rel), os.path.join(BASE, out_rel)
-    is_en = args.platform == "reddit"
+    model_id, cache_dir = MODEL_ID, CACHE_DIR
+    if args.platform == "reddit":
+        model_id, cache_dir = MODEL_ID_EN, CACHE_DIR_EN
+    elif args.platform == "x":
+        model_id, cache_dir = MODEL_ID_X, CACHE_DIR_X
 
     with open(raw_path, "r", encoding="utf-8") as f:
         raw = json.load(f)
@@ -89,8 +98,7 @@ def main():
         print(f"{raw_path} 中没有 titles", file=sys.stderr)
         sys.exit(1)
 
-    md = resolve_model(MODEL_ID_EN if is_en else MODEL_ID,
-                       CACHE_DIR_EN if is_en else CACHE_DIR)
+    md = resolve_model(model_id, cache_dir)
     tok = AutoTokenizer.from_pretrained(md)
     model = AutoModelForSequenceClassification.from_pretrained(md)
     model.eval()

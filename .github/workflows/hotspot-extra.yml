@@ -1,10 +1,12 @@
-name: 热榜分析 · B站 / Reddit（AnySearch 检索）
+name: 热榜分析 · B站 / Reddit / X（AnySearch 检索）
 
 # 两个新平台走 AnySearch（/v1/extract）检索内容：
 #   · B站：官方热搜 JSON（50 条，带 heat_score）
 #   · Reddit：r/popular hot + r/all top 日榜 + 5 个热门版块 compact 列表（无公开热度值，
 #     热度用名次折算分 1e6/pos^0.7，只在本平台内比较）
-# 节奏：每 2 小时一轮（比微博/抖音的每小时慢一档，控制 Agnes 调用量：每轮约 100 次）
+#   · X：trends24.in 全球 + 美国 + 韩国/日本/印度/印尼/泰国/菲律宾/澳大利亚 8 个地区榜
+#     （帖文量折算榜内相对热度，跨区合并去重取 50）
+# 节奏：每 2 小时一轮（比微博/抖音的每小时慢一档，控制 Agnes 调用量：每轮约 150 次）
 #   · 自链式：本轮跑完 → 睡到下一个偶数小时 :43 → 用 GITHUB_TOKEN 触发下一轮
 #   · cron "43 */2 * * *" 作兜底；关自链式：仓库变量 CHAIN_ENABLED=false
 #   · 可选 secret ANYSEARCH_API_KEY（不配则匿名访问，限流更低）
@@ -59,13 +61,14 @@ jobs:
           restore-keys: |
             pip-${{ runner.os }}-
 
-      - name: 缓存情感模型权重（中文 ~390MB + 英文 ~500MB）
+      - name: 缓存情感模型权重（中文 ~390MB + 英文 ~500MB + 多语种 ~1.1GB）
         uses: actions/cache@v4
         with:
           path: |
             models/hf-cache
             models/hf-cache-en
-          key: sentiment-models-extra-${{ runner.os }}-v1
+            models/hf-cache-x
+          key: sentiment-models-extra-${{ runner.os }}-v2
 
       - name: 安装依赖
         run: |
@@ -73,16 +76,17 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install transformers lightgbm
 
-      - name: 抓取 B站 / Reddit 热榜（AnySearch 检索）
+      - name: 抓取 B站 / Reddit / X 热榜（AnySearch 检索）
         env:
           ANYSEARCH_API_KEY: ${{ secrets.ANYSEARCH_API_KEY }}
         run: |
           python scripts/fetch.py --platform bilibili || echo "[warn] B站抓取失败，本轮跳过"
           python scripts/fetch.py --platform reddit || echo "[warn] Reddit 抓取失败，本轮跳过"
+          python scripts/fetch.py --platform x || echo "[warn] X 抓取失败，本轮跳过"
 
-      - name: 情绪三分类（B站 中文模型 / Reddit 英文模型）
+      - name: 情绪三分类（B站 中文模型 / Reddit 英文模型 / X 多语种模型）
         run: |
-          for p in bilibili reddit; do
+          for p in bilibili reddit x; do
             if [ -f "data/${p}_raw_hotspots.json" ]; then
               python scripts/sentiment.py --platform "$p" || echo "[warn] ${p} 情感分析失败"
             fi
@@ -97,7 +101,7 @@ jobs:
           FALLBACK_API_URL: https://ollama.com/v1/chat/completions
           FALLBACK_MODEL: gpt-oss:20b
         run: |
-          for p in bilibili reddit; do
+          for p in bilibili reddit x; do
             if [ -f "data/${p}_raw_hotspots.json" ] && [ -f "data/${p}_sentiment.json" ]; then
               python scripts/analyze.py --platform "$p" || echo "[warn] ${p} 基因分析失败"
             else
@@ -107,18 +111,19 @@ jobs:
 
       - name: 趋势预测（模型未就绪时写 available=false）
         run: |
-          for p in bilibili reddit; do
+          for p in bilibili reddit x; do
             if [ -f "data/${p}_hotspots.json" ]; then
               python scripts/predict.py --platform "$p" || true
             fi
           done
 
-      - name: 提交结果（仅 B站 / Reddit 数据文件）
+      - name: 提交结果（仅 B站 / Reddit / X 数据文件）
         run: |
           set -e
           ADD=""
           for f in data/bilibili_hotspots.json data/bilibili_sentiment.json data/bilibili_history.json data/predictions_bilibili.json \
-                   data/reddit_hotspots.json data/reddit_sentiment.json data/reddit_history.json data/predictions_reddit.json; do
+                   data/reddit_hotspots.json data/reddit_sentiment.json data/reddit_history.json data/predictions_reddit.json \
+                   data/x_hotspots.json data/x_sentiment.json data/x_history.json data/predictions_x.json; do
             if [ -f "$f" ] && python -c "import json,sys; json.load(open(sys.argv[1], encoding='utf-8'))" "$f" 2>/dev/null; then
               ADD="$ADD $f"
             else
@@ -136,7 +141,7 @@ jobs:
             echo "内容无变化，跳过提交"
             exit 0
           fi
-          git commit -m "data(extra): 更新 B站 / Reddit 热榜分析 $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+          git commit -m "data(extra): 更新 B站 / Reddit / X 热榜分析 $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
           for i in 1 2 3 4 5; do
             git pull --rebase --autostash origin main || true
             if git push; then

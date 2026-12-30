@@ -19,7 +19,7 @@ import re
 import zlib
 from datetime import datetime, timedelta
 
-PLATFORMS = ("weibo", "douyin", "bilibili", "reddit")
+PLATFORMS = ("weibo", "douyin", "bilibili", "reddit", "x")
 
 LAT = re.compile(r"[A-Za-z]+")
 DIGIT = re.compile(r"\d")

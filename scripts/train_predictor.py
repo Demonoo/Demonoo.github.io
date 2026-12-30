@@ -39,6 +39,7 @@ PLATFORM_CFG = {
     # B站热搜每小时轮动快，阈值同微博；Reddit 热帖停留久，阈值取 12
     "bilibili": {"K": 6, "panel": "bilibili_panel.jsonl"},
     "reddit": {"K": 12, "panel": "reddit_panel.jsonl"},
+    "x": {"K": 8, "panel": "x_panel.jsonl"},
 }
 
 # 新平台历史轮次不够时跳过训练（2h 一轮 × 84 轮 ≈ 7 天，等标签成熟再出模型）
@@ -318,7 +319,7 @@ def train_platform(platform, panel_path=None):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--platform", choices=["weibo", "douyin", "bilibili", "reddit"], required=True)
+    ap.add_argument("--platform", choices=["weibo", "douyin", "bilibili", "reddit", "x"], required=True)
     ap.add_argument("--panel", default=None)
     a = ap.parse_args()
     train_platform(a.platform, a.panel)

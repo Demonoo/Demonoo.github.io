@@ -61,6 +61,7 @@ jobs:
           # 新平台：历史轮次 < 84（约 7 天）时脚本自行跳过，不产模型
           python scripts/train_predictor.py --platform bilibili --panel panel/bilibili_panel.jsonl || echo "[skip] bilibili"
           python scripts/train_predictor.py --platform reddit --panel panel/reddit_panel.jsonl || echo "[skip] reddit"
+          python scripts/train_predictor.py --platform x --panel panel/x_panel.jsonl || echo "[skip] x"
 
       # 事件簇：同一事件的多条标题归并（锚点关键词 + 时间相邻 + 跨平台合并），带衍生关系与生命周期
       - name: 提炼大热门事件簇
@@ -73,6 +74,7 @@ jobs:
           python scripts/pred_history.py --platform douyin --panel panel/douyin_panel.jsonl
           python scripts/pred_history.py --platform bilibili --panel panel/bilibili_panel.jsonl || echo "[skip] bilibili"
           python scripts/pred_history.py --platform reddit --panel panel/reddit_panel.jsonl || echo "[skip] reddit"
+          python scripts/pred_history.py --platform x --panel panel/x_panel.jsonl || echo "[skip] x"
 
       - name: 提交模型、回测指标与预测附加数据
         run: |
@@ -84,12 +86,13 @@ jobs:
                    data/model_douyin_p6h.txt data/model_douyin_p24h.txt data/model_douyin_meta.json \
                    data/model_bilibili_p6h.txt data/model_bilibili_p24h.txt data/model_bilibili_meta.json \
                    data/model_reddit_p6h.txt data/model_reddit_p24h.txt data/model_reddit_meta.json \
+                   data/model_x_p6h.txt data/model_x_p24h.txt data/model_x_meta.json \
                    data/events.json data/pred_history_weibo.json data/pred_history_douyin.json \
-                   data/pred_history_bilibili.json data/pred_history_reddit.json; do
+                   data/pred_history_bilibili.json data/pred_history_reddit.json data/pred_history_x.json; do
             if [ -f "$f" ]; then ADD="$ADD $f"; else echo "[skip] $f 不存在"; fi
           done
           for f in data/model_weibo_meta.json data/model_douyin_meta.json \
-                   data/model_bilibili_meta.json data/model_reddit_meta.json \
+                   data/model_bilibili_meta.json data/model_reddit_meta.json data/model_x_meta.json \
                    data/events.json data/pred_history_weibo.json data/pred_history_douyin.json \
                    data/pred_history_bilibili.json data/pred_history_reddit.json; do
             [ -f "$f" ] || continue
@@ -122,8 +125,9 @@ jobs:
           python scripts/predict.py --platform douyin || true
           python scripts/predict.py --platform bilibili || true
           python scripts/predict.py --platform reddit || true
+          python scripts/predict.py --platform x || true
           git add data/predictions_weibo.json data/predictions_douyin.json \
-                  data/predictions_bilibili.json data/predictions_reddit.json 2>/dev/null || true
+                  data/predictions_bilibili.json data/predictions_reddit.json data/predictions_x.json 2>/dev/null || true
           if ! git diff --cached --quiet; then
             git commit -m "data(predict): 重训后刷新预测 $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')" || true
             for i in 1 2 3; do

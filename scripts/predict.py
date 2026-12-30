@@ -29,6 +29,7 @@ PLATFORM_FILES = {
     "douyin": {"hot": "douyin_hotspots.json", "other": "hotspots.json", "out": "predictions_douyin.json"},
     "bilibili": {"hot": "bilibili_hotspots.json", "other": "hotspots.json", "out": "predictions_bilibili.json"},
     "reddit": {"hot": "reddit_hotspots.json", "other": "hotspots.json", "out": "predictions_reddit.json"},
+    "x": {"hot": "x_hotspots.json", "other": "hotspots.json", "out": "predictions_x.json"},
 }
 
 POOL_K = 12  # 大热门预选池：按 p24h 取前 K 条（与 pred_history.py 的池子口径一致）
@@ -259,6 +260,6 @@ def predict(platform):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--platform", choices=["weibo", "douyin", "bilibili", "reddit"], default="weibo")
+    ap.add_argument("--platform", choices=["weibo", "douyin", "bilibili", "reddit", "x"], default="weibo")
     args = ap.parse_args()
     sys.exit(predict(args.platform))
