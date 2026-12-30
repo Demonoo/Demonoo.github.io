@@ -10,7 +10,7 @@
 
 ## 社交媒体趋势 · Social Trends
 
-站点核心功能：**每小时自动抓取微博 / 抖音热榜，由 AI 完成多维度标注，渲染成一张可交互的趋势页**（`trends.html`）。
+站点核心功能：**自动抓取微博 / 抖音 / B站 / Reddit 热榜（B站与 Reddit 经 AnySearch 检索），由 AI 完成多维度标注，渲染成一张可交互的趋势页**（`trends.html`）。
 
 ### 页面总览
 
@@ -70,9 +70,22 @@
   └─ 校验 + 提交       data/*.json     逐个 JSON 校验，损坏文件不提交
 ```
 
+```
+每 2 小时（B站 / Reddit :43，自链式调度 + cron 兜底）
+  ├─ 抓取热榜          fetch.py        经 AnySearch /v1/extract 检索：
+  │                                    · B站：官方热搜 JSON 50 条（带 heat_score）
+  │                                    · Reddit：r/popular hot + r/all top 日榜 + 5 个热门版块 compact 列表，
+  │                                      按来源优先级去重；无公开热度值，热度=名次折算分 1e6/pos^0.7
+  ├─ 情感三分类        sentiment.py    B站走中文模型；Reddit 走英文模型（cardiffnlp twitter-roberta）
+  ├─ 热点基因分析      analyze.py      Agnes 3.0 Flash（与微博/抖音同一套口径）
+  ├─ 趋势预测          predict.py      模型未就绪时写 available=false，页面显示「暂无预测数据」
+  └─ 校验 + 提交       data/*.json     bilibili_* / reddit_*
+```
+
+- **B站 / Reddit**：2 小时一轮，只做词条级热点分析，不采集参与作者；每轮约 100 次 LLM 调用。抓取需环境变量 `ANYSEARCH_API_KEY`（仓库 secret，可不配走匿名，限流更低）。模型需要 ≥84 轮（约 7 天）样本才训练，周一重训自动接入预测与事件簇
 - 全流程跑在 GitHub Actions 的免费 runner 上，**零服务器、零费用**
 - 任一环节失败自动跳过、下一轮补齐；整轮成功率 < 50% 时保留上一份完整数据
-- 数据文件：`data/hotspots.json`（微博）、`data/douyin_hotspots.json`（抖音），
+- 数据文件：`data/hotspots.json`（微博）、`data/douyin_hotspots.json`（抖音）、`data/bilibili_hotspots.json`（B站）、`data/reddit_hotspots.json`（Reddit），
   情感 `sentiment.json`、作者 `authors.json`、历史 `history.json`、预测 `predictions_*.json`、事件簇 `events.json`、样本外预测历史 `pred_history_*.json`
 - 预测模型：`data/model_*`（LightGBM），由每周一 `hotspot-retrain.yml` 回溯 git 历史重训并时间滚动回测，同时刷新 `events.json` 与 `pred_history_*.json`
 
@@ -91,7 +104,7 @@ dmedia-site/
 │   └── 中国电动汽车营销趋势报告.html
 ├── data/               # CI 自动更新的热榜数据（前端直接 fetch）
 ├── scripts/            # 数据管线（fetch / sentiment / analyze / authors / predict / train_predictor）
-├── .github/workflows/  # 每小时定时分析（hotspot-weibo / hotspot-douyin）
+├── .github/workflows/  # 定时分析（hotspot-weibo / hotspot-douyin 每小时；hotspot-extra 每 2 小时 B站/Reddit；hotspot-retrain 每周重训）
 ├── assets/             # 图片 / 视频 / 截图素材
 ├── models/             # 情感分析本地模型
 └── fonts/              # 自定义字体

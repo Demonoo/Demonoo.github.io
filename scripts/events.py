@@ -19,6 +19,8 @@ import re
 import zlib
 from datetime import datetime, timedelta
 
+PLATFORMS = ("weibo", "douyin", "bilibili", "reddit")
+
 LAT = re.compile(r"[A-Za-z]+")
 DIGIT = re.compile(r"\d")
 
@@ -185,7 +187,7 @@ def _overlap(fa, la, fb, lb, gap_h):
 def _merge_cross(plats, all_info, all_toks, good_tokens, gap_h=72):
     """跨平台合并：共享锚点且时间相邻的簇合并为同一事件。"""
     events = []
-    for plat in ("weibo", "douyin"):
+    for plat in plats:
         for c in plats[plat]:
             events.append({
                 "platforms": {plat},
@@ -393,15 +395,20 @@ def finalize(events, all_info, title_rounds):
 def build(panel_dir, out_path, verbose=True):
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     plats, all_info, all_toks, good_tokens, all_rounds = {}, {}, {}, {}, {}
-    for plat in ("weibo", "douyin"):
+    for plat in PLATFORMS:
+        ppath = os.path.join(panel_dir, f"{plat}_panel.jsonl")
+        if not os.path.exists(ppath):
+            continue  # 该平台还没有逐轮面板（新接入平台等首次重训生成）
         c, info, toks, good, rounds = cluster_platform(plat, panel_dir)
+        if not rounds:
+            continue
         plats[plat], all_info[plat], all_toks[plat] = c, info, toks
         good_tokens[plat], all_rounds[plat] = good, rounds
     events = _merge_cross(plats, all_info, all_toks, good_tokens)
     events = attach_singletons(events, all_info, all_toks, good_tokens)
     events = apply_seeds(events, all_info, all_toks)
     title_rounds = {}
-    for plat in ("weibo", "douyin"):
+    for plat in all_rounds:
         tr = collections.defaultdict(list)
         for tstr, tdt, items in all_rounds[plat]:
             for ti, pos in items.items():

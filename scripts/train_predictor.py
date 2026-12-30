@@ -36,7 +36,13 @@ DATA_DIR = os.path.join(BASE, "data")
 PLATFORM_CFG = {
     "weibo": {"K": 6, "panel": "weibo_panel.jsonl"},
     "douyin": {"K": 16, "panel": "douyin_panel.jsonl"},
+    # B站热搜每小时轮动快，阈值同微博；Reddit 热帖停留久，阈值取 12
+    "bilibili": {"K": 6, "panel": "bilibili_panel.jsonl"},
+    "reddit": {"K": 12, "panel": "reddit_panel.jsonl"},
 }
+
+# 新平台历史轮次不够时跳过训练（2h 一轮 × 84 轮 ≈ 7 天，等标签成熟再出模型）
+MIN_ROUNDS = 84
 
 LGB_PARAMS = {
     "objective": "binary",
@@ -251,6 +257,9 @@ def train_platform(platform, panel_path=None):
     cfg = PLATFORM_CFG[platform]
     panel_path = panel_path or os.path.join(BASE, "panel", cfg["panel"])
     rounds = load_panel(panel_path)
+    if len(rounds) < MIN_ROUNDS:
+        print(f"[{platform}] 历史轮次不足（{len(rounds)} < {MIN_ROUNDS}），跳过训练，等样本累积")
+        return
     rows, y6, y24, ts, pos = build_samples(rounds, platform)
     X = np.asarray(encode(rows, make_encoders(rows)), dtype=np.float32)
     print(f"[{platform}] samples={len(rows)}  y6_pos={np.nanmean(y6):.3f}  "
@@ -309,7 +318,7 @@ def train_platform(platform, panel_path=None):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--platform", choices=["weibo", "douyin"], required=True)
+    ap.add_argument("--platform", choices=["weibo", "douyin", "bilibili", "reddit"], required=True)
     ap.add_argument("--panel", default=None)
     a = ap.parse_args()
     train_platform(a.platform, a.panel)

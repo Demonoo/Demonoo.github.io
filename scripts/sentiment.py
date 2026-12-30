@@ -15,8 +15,10 @@
          Windows 本地与 Linux CI 行为一致
 
 用法：
-  python scripts/sentiment.py                    # 微博：raw_hotspots.json → sentiment.json
-  python scripts/sentiment.py --platform douyin  # 抖音：douyin_raw_hotspots.json → douyin_sentiment.json
+  python scripts/sentiment.py                     # 微博：raw_hotspots.json → sentiment.json
+  python scripts/sentiment.py --platform douyin   # 抖音
+  python scripts/sentiment.py --platform bilibili # B站
+  python scripts/sentiment.py --platform reddit   # Reddit（英文标题 → 英文情感模型）
 """
 import os
 import sys
@@ -29,11 +31,17 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
 
 MODEL_ID = os.environ.get("SENTIMENT_MODEL", "senlou/weibo-sentiment-chinese-bert")
+# 英文情感模型（Reddit 标题全英文，中文微博模型不适用）
+MODEL_ID_EN = os.environ.get("SENTIMENT_MODEL_EN", "cardiffnlp/twitter-roberta-base-sentiment-latest")
 CACHE_DIR = os.path.join(BASE, "models", "hf-cache")
-RAW_PATH = os.path.join(BASE, "data", "raw_hotspots.json")
-OUT_PATH = os.path.join(BASE, "data", "sentiment.json")
-DOUYIN_RAW_PATH = os.path.join(BASE, "data", "douyin_raw_hotspots.json")
-DOUYIN_OUT_PATH = os.path.join(BASE, "data", "douyin_sentiment.json")
+CACHE_DIR_EN = os.path.join(BASE, "models", "hf-cache-en")
+
+PLATFORM_FILES = {
+    "weibo": ("data/raw_hotspots.json", "data/sentiment.json"),
+    "douyin": ("data/douyin_raw_hotspots.json", "data/douyin_sentiment.json"),
+    "bilibili": ("data/bilibili_raw_hotspots.json", "data/bilibili_sentiment.json"),
+    "reddit": ("data/reddit_raw_hotspots.json", "data/reddit_sentiment.json"),
+}
 
 MAX_LEN = 128
 BATCH = 32
@@ -45,16 +53,18 @@ ALLOW_PATTERNS = ["*.json", "*.txt", "*.safetensors"]
 LABEL_MAP = {"negative": "负面", "positive": "正面", "neutral": "中性"}
 
 
-def resolve_model():
+def resolve_model(model_id=None, cache_dir=None):
     """下载 / 复用缓存的模型目录，返回本地路径"""
     from huggingface_hub import snapshot_download
 
+    model_id = model_id or MODEL_ID
+    cache_dir = cache_dir or CACHE_DIR
     endpoint = os.environ.get("HF_ENDPOINT", "https://huggingface.co")
-    print(f"[INFO] 模型 {MODEL_ID}，下载源 {endpoint}，缓存 {CACHE_DIR}")
-    os.makedirs(CACHE_DIR, exist_ok=True)
+    print(f"[INFO] 模型 {model_id}，下载源 {endpoint}，缓存 {cache_dir}")
+    os.makedirs(cache_dir, exist_ok=True)
     md = snapshot_download(
-        MODEL_ID,
-        local_dir=CACHE_DIR,
+        model_id,
+        local_dir=cache_dir,
         allow_patterns=ALLOW_PATTERNS,
     )
     print(f"[OK] 模型就绪：{md}")
@@ -66,12 +76,11 @@ def main():
     from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
     parser = argparse.ArgumentParser(description="热榜词条情感三分类")
-    parser.add_argument("--platform", choices=["weibo", "douyin"], default="weibo")
+    parser.add_argument("--platform", choices=["weibo", "douyin", "bilibili", "reddit"], default="weibo")
     args = parser.parse_args()
-    if args.platform == "douyin":
-        raw_path, out_path = DOUYIN_RAW_PATH, DOUYIN_OUT_PATH
-    else:
-        raw_path, out_path = RAW_PATH, OUT_PATH
+    raw_rel, out_rel = PLATFORM_FILES[args.platform]
+    raw_path, out_path = os.path.join(BASE, raw_rel), os.path.join(BASE, out_rel)
+    is_en = args.platform == "reddit"
 
     with open(raw_path, "r", encoding="utf-8") as f:
         raw = json.load(f)
@@ -80,7 +89,8 @@ def main():
         print(f"{raw_path} 中没有 titles", file=sys.stderr)
         sys.exit(1)
 
-    md = resolve_model()
+    md = resolve_model(MODEL_ID_EN if is_en else MODEL_ID,
+                       CACHE_DIR_EN if is_en else CACHE_DIR)
     tok = AutoTokenizer.from_pretrained(md)
     model = AutoModelForSequenceClassification.from_pretrained(md)
     model.eval()
@@ -98,6 +108,8 @@ def main():
         for text, p, c in zip(chunk, pred.tolist(), conf.tolist()):
             # transformers 载入后 id2label 的 key 可能是 int 也可能是 str
             en = id2label.get(p) or id2label.get(str(p)) or "neutral"
+            # 英文模型旧版 checkpoint 用 LABEL_0/1/2（negative/neutral/positive）
+            en = {"LABEL_0": "negative", "LABEL_1": "neutral", "LABEL_2": "positive"}.get(en, en)
             results.append({
                 "title": text,
                 "情感倾向": LABEL_MAP.get(en, "中性"),

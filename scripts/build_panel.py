@@ -19,6 +19,8 @@ os.makedirs(OUT_DIR, exist_ok=True)
 PLATFORMS = [
     ("weibo", "data/hotspots.json"),
     ("douyin", "data/douyin_hotspots.json"),
+    ("bilibili", "data/bilibili_hotspots.json"),
+    ("reddit", "data/reddit_hotspots.json"),
 ]
 
 FIELDS = ["情感倾向", "创作领域", "内容形态", "话题性质", "生命周期", "标签",

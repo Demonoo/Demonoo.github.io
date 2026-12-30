@@ -740,18 +740,24 @@ def main():
     global RAW_PATH, SENTI_PATH, OUT_PATH, HISTORY_PATH, AUTHORS_PATH
 
     parser = argparse.ArgumentParser(description="热点基因分析（LLM 四维）")
-    parser.add_argument("--platform", choices=["weibo", "douyin"], default="weibo")
+    parser.add_argument("--platform", choices=["weibo", "douyin", "bilibili", "reddit"], default="weibo")
     args = parser.parse_args()
-    if args.platform == "douyin":
-        # 抖音独立数据文件，在榜轨迹（history）也独立，避免跨平台词条混淆
-        RAW_PATH = os.path.join(BASE, "data", "douyin_raw_hotspots.json")
-        SENTI_PATH = os.path.join(BASE, "data", "douyin_sentiment.json")
-        OUT_PATH = os.path.join(BASE, "data", "douyin_hotspots.json")
-        HISTORY_PATH = os.path.join(BASE, "data", "douyin_history.json")
-        AUTHORS_PATH = os.path.join(BASE, "data", "douyin_authors.json")
-        PLATFORM = "douyin"
-    else:
-        PLATFORM = "weibo"
+    # 各平台独立数据文件，在榜轨迹（history）也独立，避免跨平台词条混淆
+    PLATFORM = args.platform
+    _pf = {
+        "weibo": ("raw_hotspots.json", "sentiment.json", "hotspots.json", "history.json", "authors.json"),
+        "douyin": ("douyin_raw_hotspots.json", "douyin_sentiment.json", "douyin_hotspots.json",
+                   "douyin_history.json", "douyin_authors.json"),
+        "bilibili": ("bilibili_raw_hotspots.json", "bilibili_sentiment.json", "bilibili_hotspots.json",
+                     "bilibili_history.json", "bilibili_authors.json"),
+        "reddit": ("reddit_raw_hotspots.json", "reddit_sentiment.json", "reddit_hotspots.json",
+                   "reddit_history.json", "reddit_authors.json"),
+    }[PLATFORM]
+    RAW_PATH = os.path.join(BASE, "data", _pf[0])
+    SENTI_PATH = os.path.join(BASE, "data", _pf[1])
+    OUT_PATH = os.path.join(BASE, "data", _pf[2])
+    HISTORY_PATH = os.path.join(BASE, "data", _pf[3])
+    AUTHORS_PATH = os.path.join(BASE, "data", _pf[4])
 
     if not API_KEY:
         print("缺少 LLM_API_KEY / OLLAMA_API_KEY 环境变量", file=sys.stderr)
@@ -887,8 +893,7 @@ def main():
             # 抖音 label 是数字档位，文案由 fetch.py 的 DOUYIN_LABELS 映射后落在 label_text
             # （1=新 3=热 5=首发 8=独家 9=挑战 16=辟谣 17=热议），未知码留空不猜
             # —— 2026-09-12 逐张核对 label_url 徽标图后确认，原「抖音不显示标签」的依据已不成立
-            "标签": ((it.get("label_text") or "") if PLATFORM == "douyin"
-                     else it.get("label", "")),
+            "标签": (it.get("label_text") or it.get("label", "")),
         }
         # 抖音聚合页跳转依赖 gid/position/event_time。此前只留在 raw（已 gitignore），
         # 导致 authors.py 只能改读 raw —— 而 raw 是「刚抓的榜」、hotspots 是「已分析的榜」，

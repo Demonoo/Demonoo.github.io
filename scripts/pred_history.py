@@ -46,6 +46,9 @@ def build(platform, panel_path=None, out_path=None):
     panel_path = panel_path or os.path.join(BASE, "panel", cfg["panel"])
     out_path = out_path or os.path.join(DATA_DIR, f"pred_history_{platform}.json")
     rounds = load_panel(panel_path)
+    if len(rounds) < 84:
+        print(f"[pred_history] {platform}: 历史轮次不足（{len(rounds)} < 84），跳过")
+        return None
     rows, y6, y24, ts, pos = build_samples(rounds, platform)
     encoders = make_encoders(rows)
     X = np.asarray(encode(rows, encoders), dtype=np.float32)
@@ -140,7 +143,7 @@ def build(platform, panel_path=None, out_path=None):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--platform", choices=["weibo", "douyin"], required=True)
+    ap.add_argument("--platform", choices=["weibo", "douyin", "bilibili", "reddit"], required=True)
     ap.add_argument("--panel", default=None)
     ap.add_argument("--out", default=None)
     a = ap.parse_args()

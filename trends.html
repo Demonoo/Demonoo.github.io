@@ -801,6 +801,8 @@
     <div class="filter-row" data-page-node-id="kISiQSKSQrzIkHoGVHEcPH">
       <button class="filter-chip active" data-platform="微博" data-page-node-id="1mYGYaFKhlAXZIaXdOEoSS">微博</button>
       <button class="filter-chip" data-platform="抖音" data-page-node-id="9B5xNvkrGEnh0oMa0kKtIu">抖音</button>
+      <button class="filter-chip" data-platform="B站" data-page-node-id="BiliChip0001">B站</button>
+      <button class="filter-chip" data-platform="Reddit" data-page-node-id="RedditChip001">Reddit</button>
       <button class="filter-chip" data-platform="小红书" disabled data-page-node-id="2OhCH6jZhpGsiO5NMEes3m">小红书</button>
     </div>
     <div class="update-pill" data-page-node-id="bRBly4vNCW6EREZwzBu47K">
@@ -903,6 +905,18 @@
         hot: 'data/douyin_hotspots.json', auth: 'data/douyin_authors.json', pred: 'data/predictions_douyin.json',
         ph: 'data/pred_history_douyin.json',
         empty: '本轮未采集到该话题的作者（该话题在抖音没有横滑精选位，即无媒体/机构参与内容）。可点击右侧「话题聚合页」前往抖音查看。'
+      },
+      // B站 / Reddit：经 AnySearch 检索（B站热搜 + Reddit 全站 hot/top 日榜与热门版块），
+      // 只做词条级基因分析，不采集参与作者（noAuth），更新节奏每 2 小时一轮
+      B站: {
+        hot: 'data/bilibili_hotspots.json', auth: 'data/bilibili_authors.json', pred: 'data/predictions_bilibili.json',
+        ph: 'data/pred_history_bilibili.json', noAuth: true, cadence: '每 2 小时自动更新',
+        empty: 'B站热榜只做词条级热点分析，暂未采集参与作者。可点击右侧「话题聚合页」前往 B 站搜索。'
+      },
+      Reddit: {
+        hot: 'data/reddit_hotspots.json', auth: 'data/reddit_authors.json', pred: 'data/predictions_reddit.json',
+        ph: 'data/pred_history_reddit.json', noAuth: true, cadence: '每 2 小时自动更新',
+        empty: 'Reddit 热榜只做词条级热点分析，暂未采集参与作者。可点击右侧「话题聚合页」前往原帖。'
       }
     };
     let CUR_PLATFORM = '微博';
@@ -967,8 +981,13 @@
       if (m) u = 'https://m.weibo.cn/search?containerid=100103type%3D1%26q%3D' + m[1];
       if (u) return u;
       const w = (it && it.title) || '';
-      if (String(DATA.source || '').indexOf('抖音') > -1)
+      const src = String(DATA.source || '');
+      if (src.indexOf('抖音') > -1)
         return 'https://so.douyin.com/s?keyword=' + encodeURIComponent(w);
+      if (src.indexOf('B站') > -1)
+        return 'https://search.bilibili.com/all?keyword=' + encodeURIComponent(w);
+      if (src.indexOf('Reddit') > -1)
+        return 'https://www.reddit.com/search/?q=' + encodeURIComponent(w);
       return 'https://m.weibo.cn/search?containerid=100103type%3D1%26q%3D'
         + encodeURIComponent('#' + w + '#');
     }
@@ -1015,6 +1034,12 @@
       const au = (AUTHORS.topics || {})[it.title];
       const link = '<a class="ap-link" href="' + escapeHtml(jumpUrl(it))
         + '" target="_blank" rel="noopener">话题聚合页 ↗</a>';
+      const pcfg = PLATFORMS[CUR_PLATFORM] || PLATFORMS['微博'];
+      if (pcfg.noAuth) {
+        return '<div class="author-panel"><div class="ap-meta">'
+          + '<span class="ap-stat">参与作者<b>暂无数据</b></span>' + link
+          + '</div><div class="ap-empty">' + escapeHtml(pcfg.empty) + '</div></div>';
+      }
       if (!au) {
         // 作者数据里没有这个词条 —— 是「两份数据批次不一致」（热榜分钟级刷新后
         // authors 还没跟上），不是「该话题没有精选位」，两者不能混为一谈
@@ -1634,7 +1659,7 @@
           + '<span class="ev-tag ' + stCls(e.status) + '">' + escapeHtml(e.status) + '</span>'
           + (nowHit[e.id] ? '<span class="ev-tag hit">本轮预选池命中</span>' : '') + '</div>'
           + '<div class="ev-stats">跨 ' + e.span_days + ' 天 · 在榜 ' + e.rounds + ' 轮 · ' + e.titles + ' 条词条 · 最高 #' + (e.peak_pos || '—')
-          + ' · ' + (e.platforms || []).map(p => p === 'weibo' ? '微博' : '抖音').join('+') + '</div>'
+          + ' · ' + (e.platforms || []).map(p => ({weibo: '微博', douyin: '抖音', bilibili: 'B站', reddit: 'Reddit'}[p] || p)).join('+') + '</div>'
           + '<div class="ev-bars">' + bars + '</div>'
           + '<div class="ev-rows">'
           + (origins.length ? '<div class="ev-line"><span class="ev-lab">起源</span>' + origins.map(chip).join('') + '</div>' : '')
@@ -1731,9 +1756,10 @@
       const cfg = PLATFORMS[platform] || PLATFORMS['微博'];
       listEl.innerHTML = '<div class="skeleton"></div>'.repeat(4);
       metaEl.textContent = '加载中…';
-      updateEl.textContent = '每小时自动更新';
+      const cad = cfg.cadence || '每小时自动更新';
+      updateEl.textContent = cad;
       const bsrc = document.getElementById('bulletin-source');
-      if (bsrc) bsrc.textContent = '每小时自动更新 · 数据源 ' + platform + '热榜';
+      if (bsrc) bsrc.textContent = cad + ' · 数据源 ' + platform + '热榜';
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort('timeout'), 15000);
       // cache:'no-cache' → 每次打开都向服务器校验（Pages 支持 ETag/304，命中即极快），

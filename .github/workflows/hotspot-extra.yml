@@ -1,0 +1,193 @@
+name: 热榜分析 · B站 / Reddit（AnySearch 检索）
+
+# 两个新平台走 AnySearch（/v1/extract）检索内容：
+#   · B站：官方热搜 JSON（50 条，带 heat_score）
+#   · Reddit：r/popular hot + r/all top 日榜 + 5 个热门版块 compact 列表（无公开热度值，
+#     热度用名次折算分 1e6/pos^0.7，只在本平台内比较）
+# 节奏：每 2 小时一轮（比微博/抖音的每小时慢一档，控制 Agnes 调用量：每轮约 100 次）
+#   · 自链式：本轮跑完 → 睡到下一个偶数小时 :43 → 用 GITHUB_TOKEN 触发下一轮
+#   · cron "43 */2 * * *" 作兜底；关自链式：仓库变量 CHAIN_ENABLED=false
+#   · 可选 secret ANYSEARCH_API_KEY（不配则匿名访问，限流更低）
+# 每轮：抓取 → 情绪三分类（B站中文模型 / Reddit 英文模型）→ 基因分析（Agnes）→ 预测推理 → 提交
+on:
+  schedule:
+    - cron: "43 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "触发来源：manual=手动；chain=自链式上一轮"
+        required: false
+        default: "manual"
+        type: string
+
+permissions:
+  contents: write
+  actions: write   # 自链式必需
+
+concurrency:
+  group: hotspot-extra
+  cancel-in-progress: false
+
+env:
+  HF_ENDPOINT: https://hf-mirror.com
+
+jobs:
+  extra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: 调度探针
+        run: |
+          echo "event    = ${{ github.event_name }}"
+          echo "source   = ${{ github.event.inputs.source || '(schedule 兜底)' }}"
+          echo "schedule = ${{ github.event.schedule }}"
+          echo "started  = $(date -u '+%Y-%m-%dT%H:%M:%SZ') (UTC)"
+
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 缓存 pip 下载
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-torch-cpu-v2
+          restore-keys: |
+            pip-${{ runner.os }}-
+
+      - name: 缓存情感模型权重（中文 ~390MB + 英文 ~500MB）
+        uses: actions/cache@v4
+        with:
+          path: |
+            models/hf-cache
+            models/hf-cache-en
+          key: sentiment-models-extra-${{ runner.os }}-v1
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install transformers lightgbm
+
+      - name: 抓取 B站 / Reddit 热榜（AnySearch 检索）
+        env:
+          ANYSEARCH_API_KEY: ${{ secrets.ANYSEARCH_API_KEY }}
+        run: |
+          python scripts/fetch.py --platform bilibili || echo "[warn] B站抓取失败，本轮跳过"
+          python scripts/fetch.py --platform reddit || echo "[warn] Reddit 抓取失败，本轮跳过"
+
+      - name: 情绪三分类（B站 中文模型 / Reddit 英文模型）
+        run: |
+          for p in bilibili reddit; do
+            if [ -f "data/${p}_raw_hotspots.json" ]; then
+              python scripts/sentiment.py --platform "$p" || echo "[warn] ${p} 情感分析失败"
+            fi
+          done
+
+      - name: 热点基因分析（Agnes 3.0 Flash，全量实时）
+        env:
+          LLM_API_KEY: ${{ secrets.AGNES_API_KEY }}
+          LLM_API_URL: https://apihub.agnes-ai.com/v1/chat/completions
+          LLM_MODEL: agnes-3.0-flash
+          FALLBACK_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+          FALLBACK_API_URL: https://ollama.com/v1/chat/completions
+          FALLBACK_MODEL: gpt-oss:20b
+        run: |
+          for p in bilibili reddit; do
+            if [ -f "data/${p}_raw_hotspots.json" ] && [ -f "data/${p}_sentiment.json" ]; then
+              python scripts/analyze.py --platform "$p" || echo "[warn] ${p} 基因分析失败"
+            else
+              echo "[skip] ${p} 缺少 raw/sentiment，跳过分析"
+            fi
+          done
+
+      - name: 趋势预测（模型未就绪时写 available=false）
+        run: |
+          for p in bilibili reddit; do
+            if [ -f "data/${p}_hotspots.json" ]; then
+              python scripts/predict.py --platform "$p" || true
+            fi
+          done
+
+      - name: 提交结果（仅 B站 / Reddit 数据文件）
+        run: |
+          set -e
+          ADD=""
+          for f in data/bilibili_hotspots.json data/bilibili_sentiment.json data/bilibili_history.json data/predictions_bilibili.json \
+                   data/reddit_hotspots.json data/reddit_sentiment.json data/reddit_history.json data/predictions_reddit.json; do
+            if [ -f "$f" ] && python -c "import json,sys; json.load(open(sys.argv[1], encoding='utf-8'))" "$f" 2>/dev/null; then
+              ADD="$ADD $f"
+            else
+              echo "[skip] $f 不存在或 JSON 损坏"
+            fi
+          done
+          if [ -z "$ADD" ]; then
+            echo "无有效数据文件，跳过提交"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add $ADD
+          if git diff --cached --quiet; then
+            echo "内容无变化，跳过提交"
+            exit 0
+          fi
+          git commit -m "data(extra): 更新 B站 / Reddit 热榜分析 $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+          for i in 1 2 3 4 5; do
+            git pull --rebase --autostash origin main || true
+            if git push; then
+              echo "推送成功（第 $i 次尝试）"
+              exit 0
+            fi
+            echo "[warn] 推送失败，5s 后重试（$i/5）"
+            sleep 5
+          done
+          echo "[error] 推送连续失败"
+          exit 1
+
+      # ── 自链式：睡到下一个偶数小时 :43，触发下一轮 ──
+      - name: 自链式 · 衔接下一轮
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHAIN_ENABLED: ${{ vars.CHAIN_ENABLED || '1' }}
+        run: |
+          if [ "${CHAIN_ENABLED}" != "1" ]; then
+            echo "[chain] CHAIN_ENABLED=${CHAIN_ENABLED}，自链式已关闭，跳过"
+            exit 0
+          fi
+          cur=$((10#$(date -u +%H) * 60 + 10#$(date -u +%M)))
+          sec=$((10#$(date -u +%S)))
+          best=""
+          for d in 0 1; do
+            for hh in 0 2 4 6 8 10 12 14 16 18 20 22; do
+              cand=$(( (d * 24 + hh) * 60 + 43 ))
+              if [ "$cand" -gt $((cur + 4)) ] && { [ -z "$best" ] || [ "$cand" -lt "$best" ]; }; then
+                best=$cand
+              fi
+            done
+          done
+          wait_s=$(( (best - cur) * 60 - sec ))
+          [ "$wait_s" -lt 0 ] && wait_s=0
+          echo "[chain] 现在 $(date -u '+%H:%M:%SZ')，等待 ${wait_s}s 后触发下一轮"
+          sleep "$wait_s"
+          URL="https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/hotspot-extra.yml/dispatches"
+          for i in 1 2 3; do
+            code=$(curl -sS -o /tmp/disp.json -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "$URL" -d '{"ref":"main","inputs":{"source":"chain"}}') || code=000
+            if [ "$code" = "204" ]; then
+              echo "[chain] 已触发下一轮（HTTP 204）"
+              exit 0
+            fi
+            echo "[chain][warn] 第 $i 次触发失败 HTTP ${code}：$(cat /tmp/disp.json 2>/dev/null)"
+            sleep 15
+          done
+          echo "[chain][error] 连续 3 次触发失败 —— 链条已断，等 cron 兜底重启"
+          exit 1

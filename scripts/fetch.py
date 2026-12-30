@@ -1,17 +1,48 @@
 # -*- coding: utf-8 -*-
 """
-热榜采集（微博 + 抖音）
+热榜采集（微博 + 抖音 + B站 + Reddit）
 - 微博：weibo.com/ajax/side/hotSearch（需 X-Requested-With 头）
 - 抖音：so-landing.douyin.com/aweme/v1/hot/search/list/（与热榜落地页同源，免登录）
+- B站 / Reddit：经 AnySearch（https://api.anysearch.com/v1/extract）检索页面内容后解析
+    · B站：api.bilibili.com/x/web-interface/search/square（B站热搜 50 条，带官方 heat_score）
+    · Reddit：r/popular + r/all 日榜 + 7 个热门版块的 compact 视图（AnySearch 抽取论坛帖子列表）
+      Reddit 无公开热度值，热度用「名次折算分」= 1e6 / pos^0.7（仅保证单调，不跨平台比大小）
+    · 需要环境变量 ANYSEARCH_API_KEY（匿名也可用、限流更低）；B站失败时回退直连官方接口
 用法：
   python scripts/fetch.py                      # 微博优先，失败兜底抖音 → data/raw_hotspots.json
   python scripts/fetch.py --platform douyin    # 只抓抖音 → data/douyin_raw_hotspots.json
+  python scripts/fetch.py --platform bilibili  # B站 → data/bilibili_raw_hotspots.json
+  python scripts/fetch.py --platform reddit    # Reddit → data/reddit_raw_hotspots.json
 """
-import os, sys, json, argparse, urllib.request, urllib.parse
+import os, re, sys, json, time, argparse, urllib.request, urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_PATH = os.path.join(BASE, "data", "raw_hotspots.json")
 DOUYIN_OUT_PATH = os.path.join(BASE, "data", "douyin_raw_hotspots.json")
+BILI_OUT_PATH = os.path.join(BASE, "data", "bilibili_raw_hotspots.json")
+REDDIT_OUT_PATH = os.path.join(BASE, "data", "reddit_raw_hotspots.json")
+
+ANYSEARCH_URL = os.environ.get("ANYSEARCH_API_URL", "https://api.anysearch.com/v1/extract")
+ANYSEARCH_CLIENT = "skill/4.0.1"
+
+# B站热搜（官方词条接口，AnySearch 抽取后拿到 JSON 原文）
+BILI_SQUARE_URL = "https://api.bilibili.com/x/web-interface/search/square?limit=50"
+BILI_SEARCH = "https://search.bilibili.com/all?keyword="
+
+# Reddit：无单站热榜，用「全站 hot/top 日榜 + 热门版块 hot」的 compact 视图拼出热点池
+# （AnySearch extract 对这些页面返回的是帖子列表文本：标题 / 版块 / 时间）
+REDDIT_SOURCES = [
+    "https://www.reddit.com/r/popular/hot/?feedViewType=compactView",
+    "https://www.reddit.com/r/all/top/?t=day&feedViewType=compactView",
+    "https://www.reddit.com/r/worldnews/hot/?feedViewType=compactView",
+    "https://www.reddit.com/r/technology/hot/?feedViewType=compactView",
+    "https://www.reddit.com/r/AskReddit/hot/?feedViewType=compactView",
+    "https://www.reddit.com/r/gaming/hot/?feedViewType=compactView",
+    "https://www.reddit.com/r/entertainment/hot/?feedViewType=compactView",
+]
+REDDIT_POST_RX = re.compile(
+    r"^\[(.+?)\]\((https://www\.reddit\.com/r/([^/]+)/comments/([a-z0-9]+)/[^)]*)\)\s*$", re.M)
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
 # 话题聚合页链接（实测结论，2026-09）：
@@ -111,10 +142,163 @@ def fetch_douyin():
     return items
 
 
+def _anysearch_key():
+    return os.environ.get("ANYSEARCH_API_KEY", "").strip()
+
+
+def anysearch_extract(url, timeout=50):
+    """AnySearch 内容抽取：POST /v1/extract → data.content（文本 / JSON 原文）。"""
+    body = json.dumps({"url": url}).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": UA,
+        "X-Anysearch-Client": ANYSEARCH_CLIENT,
+    }
+    key = _anysearch_key()
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    req = urllib.request.Request(ANYSEARCH_URL, data=body, headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        j = json.loads(resp.read().decode("utf-8"))
+    if j.get("code") not in (0, None):
+        raise RuntimeError(f"anysearch code={j.get('code')} {j.get('message')}")
+    content = ((j.get("data") or {}).get("content") or "").strip()
+    if not content:
+        raise RuntimeError("anysearch 返回空内容")
+    return content
+
+
+def _bili_items_from_json(text):
+    """解析 B站热搜 JSON → 词条列表（榜位=列表顺序，热度=官方 heat_score）。"""
+    text = text.strip()
+    try:
+        j = json.loads(text)
+    except Exception:
+        # AnySearch 偶尔在 JSON 前后包一层 markdown，截取第一个 { 到最后一个 }
+        a, b = text.find("{"), text.rfind("}")
+        if a < 0 or b <= a:
+            raise
+        j = json.loads(text[a:b + 1])
+    lst = (((j.get("data") or {}).get("trending") or {}).get("list") or [])
+    items = []
+    for i, it in enumerate(lst, 1):
+        kw = (it.get("keyword") or it.get("show_name") or "").strip()
+        if not kw:
+            continue
+        items.append({
+            "title": kw,
+            "hot": int(it.get("heat_score") or 0),
+            "realpos": i,
+            "label": "",
+            "label_text": "",
+            "url": BILI_SEARCH + urllib.parse.quote(kw),
+        })
+    return items
+
+
+def fetch_bilibili():
+    """B站热搜：AnySearch 抽取官方热搜 JSON；失败则直连官方接口兜底。"""
+    try:
+        content = anysearch_extract(BILI_SQUARE_URL)
+        items = _bili_items_from_json(content)
+        if len(items) >= 10:
+            print(f"[anysearch] B站热搜 {len(items)} 条")
+            return items
+        print(f"[SKIP] anysearch B站返回不足（{len(items)} 条），尝试直连", file=sys.stderr)
+    except Exception as e:
+        print(f"[WARN] anysearch 抽取 B站失败：{e}，尝试直连官方接口", file=sys.stderr)
+    data = _get(BILI_SQUARE_URL, headers={"Referer": "https://www.bilibili.com/"})
+    items = _bili_items_from_json(data.decode("utf-8"))
+    return items
+
+
+def _unescape_md(t):
+    return re.sub(r"\\([\\`*_{}\[\]()#+\-.!>])", r"\1", t).strip()
+
+
+def _parse_reddit_listing(content):
+    """从 compact 视图抽取文本里取帖子：(pid, subreddit, title, link)，按出现顺序去重。"""
+    out, seen = [], set()
+    for m in REDDIT_POST_RX.finditer(content):
+        title = _unescape_md(m.group(1))
+        link, sub, pid = m.group(2), m.group(3), m.group(4)
+        if pid in seen:
+            continue
+        # 纯表情 / 无字母数字的标题不进榜（无法做话题分析）
+        if not re.search(r"[A-Za-z0-9]{2,}", title):
+            continue
+        seen.add(pid)
+        out.append((pid, sub, title, link))
+    return out
+
+
+def fetch_reddit():
+    """Reddit 热门：AnySearch 并行抽取多个榜单/版块的 compact 列表，按来源优先级去重排序。"""
+    def one(u):
+        try:
+            return _parse_reddit_listing(anysearch_extract(u))
+        except Exception as e:
+            print(f"[WARN] Reddit 来源失败 {u.split('/r/')[-1].split('/')[0]}：{e}", file=sys.stderr)
+            return []
+
+    merged, seen = [], set()
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for posts in ex.map(one, REDDIT_SOURCES):
+            for pid, sub, title, link in posts:
+                if pid in seen:
+                    continue
+                seen.add(pid)
+                merged.append({"pid": pid, "sub": sub, "title": title, "link": link})
+    items = []
+    for i, p in enumerate(merged[:50], 1):
+        # 无公开热度值 → 名次折算分（单调递减，只在本平台内比较）
+        hot = int(round(1_000_000 / (i ** 0.7)))
+        items.append({
+            "title": p["title"],
+            "hot": hot,
+            "realpos": i,
+            "label": "r/" + p["sub"],
+            "label_text": "r/" + p["sub"],
+            "subreddit": p["sub"],
+            "url": p["link"],
+        })
+    return items
+
+
+def _save(path, source, items):
+    out = {
+        "source": source,
+        "count": len(items),
+        "titles": [it["title"] for it in items],
+        "items": items,
+    }
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, indent=2)
+    print(f"[OK] 来源 {source}，抓到 {len(items)} 条 → {path}")
+    for i, it in enumerate(items, 1):
+        print(f"  {i}. {it['title']} ({it['hot']})")
+
+
 def main():
-    parser = argparse.ArgumentParser(description="热榜采集（微博/抖音）")
-    parser.add_argument("--platform", choices=["weibo", "douyin"], default="weibo")
+    parser = argparse.ArgumentParser(description="热榜采集（微博/抖音/B站/Reddit）")
+    parser.add_argument("--platform", choices=["weibo", "douyin", "bilibili", "reddit"], default="weibo")
     args = parser.parse_args()
+
+    if args.platform in ("bilibili", "reddit"):
+        name = "B站" if args.platform == "bilibili" else "Reddit"
+        fn = fetch_bilibili if args.platform == "bilibili" else fetch_reddit
+        out_path = BILI_OUT_PATH if args.platform == "bilibili" else REDDIT_OUT_PATH
+        try:
+            items = fn()
+            if not items or len(items) < 10:
+                print(f"[SKIP] {name} 返回不足 10 条（{len(items) if items else 0}）", file=sys.stderr)
+                sys.exit(1)
+            _save(out_path, name, items[:50])
+            return
+        except Exception as e:
+            print(f"[FAIL] {name}: {e}", file=sys.stderr)
+            sys.exit(1)
 
     if args.platform == "douyin":
         try:
