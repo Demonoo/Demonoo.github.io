@@ -12,7 +12,8 @@ import sys
 from collections import OrderedDict
 
 REPO = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "repo2")
-OUT_DIR = os.path.join(os.path.dirname(__file__), "panel")
+# 面板产物写到仓库根目录的 panel/（cwd），而不是 scripts/panel —— train_predictor 按仓库根找
+OUT_DIR = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.getcwd(), "panel")
 os.makedirs(OUT_DIR, exist_ok=True)
 
 PLATFORMS = [
