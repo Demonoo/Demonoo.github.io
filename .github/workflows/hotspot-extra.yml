@@ -68,13 +68,13 @@ jobs:
             models/hf-cache
             models/hf-cache-en
             models/hf-cache-x
-          key: sentiment-models-extra-${{ runner.os }}-v2
+          key: sentiment-models-extra-${{ runner.os }}-v3
 
       - name: 安装依赖
         run: |
           python -m pip install --upgrade pip
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install transformers lightgbm
+          pip install transformers lightgbm sentencepiece protobuf
 
       - name: 抓取 B站 / Reddit / X 热榜（AnySearch 检索）
         env:

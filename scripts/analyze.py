@@ -948,12 +948,15 @@ def main():
 
     # 失败保护：全量实时分析下，若整轮成功率过低（多为限流），
     # 保留上一份完整数据不覆盖，避免页面大面积空档；两种情况都不复用单条结果。
-    # 新平台首次运行没有旧数据时同样适用：宁可本轮不产出，也不把 49/50 条空白的榜单推上线
+    # 新平台首次运行没有旧数据时例外：先写一份「榜单骨架」（标题/热度/情感/生命周期），
+    # 分析字段留空待额度恢复后由下轮补齐 —— 否则新平台在限流日会一直完全空榜。
     if solid < len(items) * 0.5:
+        if prev_map:
+            print(f"本轮仅 {solid}/{len(items)} 条分析成功（疑似限流），保留原有数据不覆盖",
+                  file=sys.stderr)
+            sys.exit(0)
         print(f"本轮仅 {solid}/{len(items)} 条分析成功（疑似限流），"
-              f"{'保留原有数据不覆盖' if prev_map else '跳过本轮写入'}",
-              file=sys.stderr)
-        sys.exit(0)
+              f"无旧数据：先写榜单骨架，分析字段待下轮补齐", file=sys.stderr)
 
     clusters = defaultdict(list)
     for it in items:

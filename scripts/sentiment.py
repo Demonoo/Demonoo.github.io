@@ -52,7 +52,7 @@ MAX_LEN = 128
 BATCH = 32
 
 # 只取推理必需的几类文件，避免以后上游多传 .bin 导致体积翻倍
-ALLOW_PATTERNS = ["*.json", "*.txt", "*.safetensors"]
+ALLOW_PATTERNS = ["*.json", "*.txt", "*.safetensors", "*.bin", "*.model"]
 
 # 模型输出（英文）→ 站点使用的三分类中文标签
 LABEL_MAP = {"negative": "负面", "positive": "正面", "neutral": "中性"}
@@ -81,7 +81,7 @@ def main():
     from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
     parser = argparse.ArgumentParser(description="热榜词条情感三分类")
-    parser.add_argument("--platform", choices=["weibo", "douyin", "bilibili", "reddit"], default="weibo")
+    parser.add_argument("--platform", choices=["weibo", "douyin", "bilibili", "reddit", "x"], default="weibo")
     args = parser.parse_args()
     raw_rel, out_rel = PLATFORM_FILES[args.platform]
     raw_path, out_path = os.path.join(BASE, raw_rel), os.path.join(BASE, out_rel)
