@@ -1642,6 +1642,12 @@
           + (linked ? '<div class="ev-line"><span class="ev-lab">关联 ' + linked + ' 条</span><span class="ev-note">未含锚点词的周边词条</span></div>' : '')
           + '</div></div>';
       }).join('');
+      const rest = evs.slice(top.length);
+      const restRows = rest.map((e, i) => '<li class="ev-arch-row" title="' + escapeHtml(e.first + ' ~ ' + e.last + ' · ' + e.titles + ' 条词条 · 衍生 ' + e.derived_n + ' 条 · 得分 ' + e.score) + '">'
+        + '<span class="ea-rank">' + (i + 1) + '</span>'
+        + '<span class="ea-name">' + escapeHtml(e.name) + '</span>'
+        + '<span class="ea-meta">' + e.first.slice(5, 10) + ' ~ ' + e.last.slice(5, 10) + ' · ' + e.rounds + ' 轮 · ' + e.titles + ' 条 · ' + escapeHtml(e.status) + '</span>'
+        + '<span class="ev-tag ' + tierCls(e.tier) + '">' + escapeHtml(e.tier) + '</span></li>').join('');
       const arch = ((EV && EV.archive) || []).slice(0, 150);
       const archRows = arch.map((e, i) => '<li class="ev-arch-row" title="' + escapeHtml(e.first + ' ~ ' + e.last + ' · ' + e.titles + ' 条词条 · 衍生 ' + e.derived_n + ' 条') + '">'
         + '<span class="ea-rank">' + (i + 1) + '</span>'
@@ -1654,6 +1660,8 @@
             + escapeHtml(e.name) + '</span>').join('') + '</div>'
         : '';
       return hitRow + '<div class="ev-grid">' + cards + '</div>'
+        + (rest.length ? '<details class="ev-archive"><summary>其余活跃事件 · 共 ' + rest.length + ' 条（按事件得分排序）</summary>'
+          + '<ol class="ev-arch-list">' + restRows + '</ol></details>' : '')
         + (arch.length ? '<details class="ev-archive"><summary>历史事件档案 · 在榜轮次 Top ' + arch.length + '（含已退潮的中长周期事件）</summary>'
           + '<ol class="ev-arch-list">' + archRows + '</ol></details>' : '');
     }

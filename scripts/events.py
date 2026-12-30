@@ -16,6 +16,7 @@ import collections
 import json
 import os
 import re
+import zlib
 from datetime import datetime, timedelta
 
 LAT = re.compile(r"[A-Za-z]+")
@@ -36,6 +37,13 @@ LATIN_STOP = {"ai", "tv", "vs", "app", "ip", "cp", "vlog", "mv", "pk", "ok", "up
 GLUE = set("的了是在有和与将被把对就都也很太吗吧啊哦个这那们我你他她它上下里中后前时说要会能哪又再还只才别没")
 
 DF_CAP = {"latin": 45, 3: 4, 4: 8}
+
+# 人工种子事件：同一梗的不同说法之间没有共享关键词，锚点聚类拼不起来，用模式串强制归并
+# （如「跳错埃及舞的人模仿挑战」12-22 与「替法老疼的人」12-28 是同一个「埃及法老」梗的衍生）
+SEEDS = [
+    {"name": "埃及法老", "patterns": ["埃及舞", "替法老疼", "埃及法老"],
+     "anchors": ["埃及舞", "法老疼", "埃及法老"], "min_rounds": 20},
+]
 
 
 def _cap(tok):
@@ -278,6 +286,34 @@ def attach_singletons(events, all_info, all_toks, good_tokens, gap_h=72):
     return events
 
 
+def apply_seeds(events, all_info, all_toks):
+    """人工种子：按模式串把跨说法/跨平台的标题拼成同一事件簇。"""
+    used = set()
+    for seed in SEEDS:
+        pats = seed.get("patterns") or []
+        members = []
+        for p, inf in all_info.items():
+            for ti in inf:
+                if any(pat in ti for pat in pats):
+                    members.append((p, ti))
+        if len(members) < 2:
+            continue
+        keys = set(members)
+        for ev in events:
+            ev["members"] = [m for m in ev["members"] if m not in keys]
+        events = [ev for ev in events if ev["members"]]
+        events.append({
+            "platforms": {p for p, _ in members},
+            "members": members,
+            "anchors": list(seed.get("anchors") or []),
+            "name": seed["name"],
+            "seed": True,
+            "min_rounds": seed.get("min_rounds", 0),
+        })
+        used |= keys
+    return events
+
+
 def finalize(events, all_info, title_rounds):
     out = []
     for ev in events:
@@ -336,6 +372,8 @@ def finalize(events, all_info, title_rounds):
             name = primary[:1].upper() + primary[1:]
         else:
             name = primary
+        if ev.get("name"):
+            name = ev["name"]
         score = round(rounds_total + len(members) * 4.0 + min(span_h, 72) * 0.4, 1)
         out.append({
             "id": "", "name": name, "anchor": primary, "anchors": anchors,
@@ -346,7 +384,7 @@ def finalize(events, all_info, title_rounds):
             "platforms": sorted(ev["platforms"]), "score": score, "derived_n": derived_n,
             "series": series,
             "members": [{k: v for k, v in m.items() if not k.startswith("_")} for m in members],
-            "_last": last,
+            "_last": last, "_seed": bool(ev.get("seed")), "_min_rounds": ev.get("min_rounds", 0),
         })
     out.sort(key=lambda e: (-e["_last"].timestamp(), -e["score"]))
     return out
@@ -361,6 +399,7 @@ def build(panel_dir, out_path, verbose=True):
         good_tokens[plat], all_rounds[plat] = good, rounds
     events = _merge_cross(plats, all_info, all_toks, good_tokens)
     events = attach_singletons(events, all_info, all_toks, good_tokens)
+    events = apply_seeds(events, all_info, all_toks)
     title_rounds = {}
     for plat in ("weibo", "douyin"):
         tr = collections.defaultdict(list)
@@ -373,16 +412,25 @@ def build(panel_dir, out_path, verbose=True):
     tmax = max(r[1] for p in all_rounds for r in all_rounds[p][-1:])
     for e in evs:
         last = e.pop("_last")
+        e["seed"] = e.pop("_seed")
+        min_rounds = e.pop("_min_rounds")
         dh = (tmax - last).total_seconds() / 3600.0
         e["last_gap_h"] = round(dh, 1)
         e["status"] = "进行中" if dh <= 4 else ("今日活跃" if dh <= 24 else ("近期活跃" if dh <= 72 else "历史"))
+        e["_min_rounds"] = min_rounds
     for e in evs:
-        e["id"] = f"{re.sub(r'[^a-z0-9]+', '', e['anchor'].lower())[:16] or 'ev'}-{e['first'][5:10].replace('-', '')}"
+        stem = re.sub(r"[^a-z0-9]+", "", e["anchor"].lower())[:16]
+        if not stem:
+            stem = "seed" + str(zlib.crc32(e["name"].encode("utf-8")) % 90000 + 10000) if e.get("seed") else "ev"
+        e["id"] = f"{stem}-{e['first'][5:10].replace('-', '')}"
 
     active = [e for e in evs if e["last_gap_h"] <= 72 and e["score"] >= 15]
     active_ids = {e["id"] for e in active}
-    arch = [e for e in evs if e["id"] not in active_ids
-            and e["rounds"] >= 20 and e["titles"] >= 3 and 24 <= e["span_h"] <= 96]
+    arch = [e for e in evs if e["id"] not in active_ids and (
+        (e["rounds"] >= 20 and e["titles"] >= 3 and 24 <= e["span_h"] <= 96)
+        or (e.get("seed") and e["rounds"] >= e.pop("_min_rounds", 20)))]
+    for e in evs:
+        e.pop("_min_rounds", None)
     arch.sort(key=lambda e: -e["rounds"])
     arch = arch[:150]
     payload = {"generated_at": now_str, "latest_round": tmax.strftime("%Y-%m-%d %H:%M"),
