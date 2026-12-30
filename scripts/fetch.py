@@ -7,7 +7,7 @@
     · B站：api.bilibili.com/x/web-interface/search/square（B站热搜 50 条，带官方 heat_score）
     · Reddit：r/popular + r/all 日榜 + 7 个热门版块的 compact 视图（AnySearch 抽取论坛帖子列表）
       Reddit 无公开热度值，热度用「名次折算分」= 1e6 / pos^0.7（仅保证单调，不跨平台比大小）
-    · X：trends24.in 全球榜 + 美国榜（每小时快照，帖文量 19K/1.2M 作热度），两榜合并按帖文量排序
+    · X：trends24.in 全球榜 + 美国榜 + 韩国榜（每小时快照，帖文量 19K/1.2M 作热度），三榜按榜内相对热度合并排序取 50
     · 需要环境变量 ANYSEARCH_API_KEY（匿名也可用、限流更低）；B站失败时回退直连官方接口
 用法：
   python scripts/fetch.py                      # 微博优先，失败兜底抖音 → data/raw_hotspots.json
@@ -48,17 +48,11 @@ REDDIT_POST_RX = re.compile(
     r"^\[(.+?)\]\((https://www\.reddit\.com/r/([^/]+)/comments/([a-z0-9]+)/[^)]*)\)\s*$", re.M)
 
 # X（Twitter）趋势榜：trends24.in 的每小时快照（AnySearch 抽取 Markdown：`01. [词条](search 链接)19K`）
-# 全球 + 美国 + 韩国与亚太主要地区；各地区按「榜内相对热度」归一后合并去重取 50
+# 只取 全球 / 美国 / 韩国 三榜；各榜按「榜内相对热度」归一后合并去重取 50
 X_SOURCES = [
     ("全球", "https://trends24.in/"),
     ("美国", "https://trends24.in/united-states/"),
     ("韩国", "https://trends24.in/korea/"),
-    ("日本", "https://trends24.in/japan/"),
-    ("印度", "https://trends24.in/india/"),
-    ("印尼", "https://trends24.in/indonesia/"),
-    ("泰国", "https://trends24.in/thailand/"),
-    ("菲律宾", "https://trends24.in/philippines/"),
-    ("澳大利亚", "https://trends24.in/australia/"),
 ]
 X_TREND_RX = re.compile(r"^(\d{2})\. \[(.+?)\]\((https://twitter\.com/search\?q=[^)]+)\)([^\n]*)$", re.M)
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -260,7 +254,7 @@ def fetch_reddit():
             return []
 
     merged, seen = [], set()
-    with ThreadPoolExecutor(max_workers=4) as ex:
+    with ThreadPoolExecutor(max_workers=len(X_SOURCES)) as ex:
         for posts in ex.map(one, REDDIT_SOURCES):
             for pid, sub, title, link in posts:
                 if pid in seen:
@@ -305,10 +299,10 @@ def _parse_x_listing(content):
 
 
 def fetch_x():
-    """X 热榜：AnySearch 并行抽 trends24 各地区榜，按榜内相对热度合并去重取 50。
+    """X 热榜：AnySearch 并行抽 trends24 全球/美国/韩国三榜，按榜内相对热度合并去重取 50。
 
     · 有帖文量（19K / 1.2M）：相对热度 = 帖文量 / 该地区榜首帖文量
-    · 无帖文量（trends24 韩国等页面不显示）：按名次线性折算（榜首 0.6 → 榜尾趋 0）
+    · 无帖文量（trends24 韩国榜页面不显示）：按名次线性折算（榜首 0.6 → 榜尾趋 0）
     · 同一词条出现在多个地区：取相对热度最高的一条
     """
     def one(item):
@@ -323,7 +317,7 @@ def fetch_x():
 
     merged, seen = {}, set()
     order = 0
-    with ThreadPoolExecutor(max_workers=4) as ex:
+    with ThreadPoolExecutor(max_workers=len(X_SOURCES)) as ex:
         results = list(ex.map(one, X_SOURCES))
     for label, rows in results:
         n = len(rows)
