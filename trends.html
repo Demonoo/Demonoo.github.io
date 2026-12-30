@@ -605,6 +605,45 @@
     .ap-raw { flex-basis: 100%; order: 5; margin-left: 36px; }
     .ap-text { order: 6; }
   }
+
+  /* ---- 趋势预测板块（P1：LightGBM 6h 留榜 / 24h 爆发概率） ---- */
+  .pred-section { grid-column: 1 / -1; display: block; min-width: 0; }
+  .pred-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;
+    padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
+  .pred-head h2 { font-family: var(--font-display); font-size: 24px; font-weight: 400; letter-spacing: .02em;
+    margin: 4px 0 0; color: var(--ink); }
+  .pred-meta { font-size: 11px; color: var(--ink-4); font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .pred-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 32px; }
+  .pred-col { padding: 20px 0 6px; min-width: 0; }
+  .pred-col-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+  .pred-col-head b { font-size: 13px; font-weight: 600; color: var(--ink); letter-spacing: .06em; }
+  .pred-col-head span { font-size: 11px; color: var(--ink-4); }
+  .pred-list { list-style: none; margin: 0; padding: 0; }
+  .pred-row { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--rule); }
+  .pred-idx { width: 16px; flex: none; font-size: 11px; color: var(--gold); padding-top: 2px;
+    font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .pred-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .pred-title { font-size: 13px; color: var(--ink); line-height: 1.4; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  .pred-tags { font-size: 10.5px; color: var(--ink-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pred-bars { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--ink-3); flex-wrap: wrap; }
+  .pred-bars em { font-style: normal; font-family: ui-monospace, Menlo, Consolas, monospace; min-width: 44px; }
+  .pb { width: 44px; height: 4px; background: var(--rule); position: relative; flex: none; overflow: hidden; }
+  .pb i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--gold); }
+  .pb.hot i { background: var(--hot-red); }
+  .pred-foot { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule);
+    font-size: 11px; color: var(--ink-4); line-height: 1.8; }
+  .pred-empty, .pred-empty-row { font-size: 12px; color: var(--ink-4); padding: 12px 0; list-style: none; }
+  .tm-pred { color: var(--ink-3); }
+  .tm-pred b { color: var(--ink); }
+  .tm-pred-hot b { color: var(--hot-red); }
+  .bbt-pred b { color: var(--ink); font-weight: 600; }
+  @media (max-width: 1100px) {
+    .pred-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .pred-grid { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body data-page-node-id="0mxFMzQJdpbVz4UNyAJQZN">
@@ -663,6 +702,10 @@
 </header>
 
 <main class="main" data-page-node-id="Gq18BzS420CIvCUftsXyP7">
+  <section class="pred-section" id="pred-panel">
+    <div class="pred-empty">预测模型加载中…</div>
+  </section>
+
   <section data-page-node-id="XQ6pXb6m4clxv4Peu1aF8q">
     <div class="list-head" data-page-node-id="X7hffm9hd1GfpfvIsVM6AI">
       <h2 data-page-node-id="neS7kQAhMexnMglbIBStCB">Ranking · 实时榜单</h2>
@@ -717,6 +760,7 @@
 </footer>
 
 <script>
+
   // ===== 渲染逻辑：拉取平台数据（微博/抖音：hotspots.json + authors.json）=====
   (function () {
     const listEl = document.getElementById('trend-list');
@@ -729,15 +773,16 @@
     const search = document.getElementById('search');
     let DATA = { items: [], clusters: [], summary: {} };
     let AUTHORS = { topics: {} };
+    let PRED = { available: false, items: {}, boards: {}, backtest: {} };
 
     // 平台 → 数据文件 + 兜底文案（微博为基准平台；抖音复刻同构，作者来自话题页横滑精选位）
     const PLATFORMS = {
       微博: {
-        hot: 'data/hotspots.json', auth: 'data/authors.json',
+        hot: 'data/hotspots.json', auth: 'data/authors.json', pred: 'data/predictions_weibo.json',
         empty: '本轮未采集到该话题的作者（话题页未渲染或风控），可点击右侧「话题聚合页」前往微博查看。'
       },
       抖音: {
-        hot: 'data/douyin_hotspots.json', auth: 'data/douyin_authors.json',
+        hot: 'data/douyin_hotspots.json', auth: 'data/douyin_authors.json', pred: 'data/predictions_douyin.json',
         empty: '本轮未采集到该话题的作者（该话题在抖音没有横滑精选位，即无媒体/机构参与内容）。可点击右侧「话题聚合页」前往抖音查看。'
       }
     };
@@ -910,6 +955,14 @@
       if (Number(it['榜位'])) parts.push('<span>榜位 <b>#' + Number(it['榜位']) + '</b></span>');
       const basis = String(it['生命周期依据'] || '').trim();
       if (basis) parts.push('<span>' + escapeHtml(basis) + '</span>');
+      // 模型预测：6h 留榜概率 / 24h 成为大热门概率（data/predictions_{platform}.json）
+      const pr = (PRED.items || {})[it.title];
+      if (pr) {
+        parts.push('<span class="tm-pred" title="模型预测：6 小时后仍在榜的概率">6h 留榜 <b>'
+          + Math.round((pr.p6h || 0) * 100) + '%</b></span>');
+        parts.push('<span class="tm-pred tm-pred-hot" title="模型预测：24h 内成为大热门（累计在榜达到平台阈值）的概率">24h 爆发 <b>'
+          + Math.round((pr.p24h || 0) * 100) + '%</b></span>');
+      }
       return parts.length ? '<div class="trend-metrics">' + parts.join('') + '</div>' : '';
     }
 
@@ -1226,6 +1279,12 @@
           + ' · ' + escapeHtml(String(it['生命周期'] || '—'))
           + (basis ? '（' + escapeHtml(basis) + '）' : '')
           + '<br>热度 ' + fmtHot(hot) + (pos ? ' · 榜位 #' + pos : '') + ' · 连续在榜 ' + hrs + 'h</div>';
+        const pv = (PRED.items || {})[it.title];
+        if (pv) {
+          tip.innerHTML += '<div class="bbt-meta bbt-pred">预测 · 6h 留榜 <b>'
+            + Math.round((pv.p6h || 0) * 100) + '%</b> · 24h 爆发 <b>'
+            + Math.round((pv.p24h || 0) * 100) + '%</b></div>';
+        }
         tip.style.opacity = '1';
         place(e);
       });
@@ -1337,6 +1396,65 @@
       if (DATA.updated_at) updateEl.textContent = '更新于 ' + DATA.updated_at;
     }
 
+    // 趋势预测板块：四个榜单（领跑 / 潜在爆发 / 新上榜 / 跨平台共振）+ 回测口径
+    function renderPredict() {
+      const root = document.getElementById('pred-panel');
+      if (!root) return;
+      const pr = PRED || {};
+      if (!pr.available) {
+        root.innerHTML = '<div class="pred-empty">本轮暂无预测数据（预测模型尚未产出，或本轮数据刷新中）</div>';
+        return;
+      }
+      const pct = v => Math.round((Number(v) || 0) * 100) + '%';
+      const bt = pr.backtest || {};
+      const b6 = bt.p6h || {}, b24 = bt.p24h || {};
+      const boards = pr.boards || {};
+      const COLS = [
+        { key: 'leaders', t: '最可能持续爆', s: '全部词条 · 按 24h 爆发概率排序' },
+        { key: 'movers', t: '潜在黑马', s: '当前榜位 #11 以后 · 按 24h 爆发概率排序' },
+        { key: 'newcomers', t: '新上榜', s: '连续在榜 ≤1 轮 · 按 6h 留榜概率排序' },
+        { key: 'resonance', t: '跨平台共振', s: '与另一平台热榜共享核心话题词' }
+      ];
+      const colHtml = COLS.map(c => {
+        const rows = boards[c.key] || [];
+        const body = rows.length ? rows.map((x, i) =>
+          '<li class="pred-row">'
+          + '<span class="pred-idx">' + (i + 1) + '</span>'
+          + '<span class="pred-main">'
+          +   '<span class="pred-title">' + escapeHtml(x.title) + '</span>'
+          +   '<span class="pred-tags">#' + (x.pos || '—')
+          +     (x.domain ? ' · ' + escapeHtml(x.domain) : '')
+          +     (c.key === 'resonance' && x.res ? ' · 命中「' + escapeHtml(x.res.kw) + '」' : '')
+          +   '</span>'
+          +   '<span class="pred-bars">'
+          +     '<span class="pb"><i style="width:' + Math.round((x.p6h || 0) * 100) + '%"></i></span>'
+          +     '<em>6h ' + pct(x.p6h) + '</em>'
+          +     '<span class="pb hot"><i style="width:' + Math.round((x.p24h || 0) * 100) + '%"></i></span>'
+          +     '<em>24h ' + pct(x.p24h) + '</em>'
+          +   '</span>'
+          + '</span></li>').join('') : '<li class="pred-empty-row">暂无符合条件的词条</li>';
+        return '<div class="pred-col">'
+          + '<div class="pred-col-head"><b>' + c.t + '</b><span>' + c.s + '</span></div>'
+          + '<ol class="pred-list">' + body + '</ol></div>';
+      }).join('');
+      const btLine = '时间滚动回测（最近 ' + (b6.n_folds || 4) + ' 周逐周留出）· 6h 留榜 AP '
+        + (b6.ap != null ? b6.ap : '—') + ' vs 榜位基线 ' + (b6.base_ap != null ? b6.base_ap : '—')
+        + '（' + (b6.ap_lift != null ? b6.ap_lift + '×' : '—') + '）· 24h 爆发 AP '
+        + (b24.ap != null ? b24.ap : '—') + ' vs ' + (b24.base_ap != null ? b24.base_ap : '—')
+        + '（' + (b24.ap_lift != null ? b24.ap_lift + '×' : '—') + '）';
+      root.innerHTML = '<div class="pred-head"><div>'
+        + '<div class="panel-kicker">Prediction</div>'
+        + '<h2>趋势预测 · 未来 6h / 24h</h2></div>'
+        + '<div class="pred-meta">模型 ' + escapeHtml(pr.model || '—')
+        + ' · 训练于 ' + escapeHtml(pr.trained_at || '—')
+        + ' · 数据 ' + escapeHtml(pr.updated_at || '—') + '</div></div>'
+        + '<div class="pred-grid">' + colHtml + '</div>'
+        + '<div class="pred-foot">' + escapeHtml(btLine) + '<br>'
+        + '口径：6h 留榜＝6 小时后仍在榜的概率；24h 爆发＝24h 内累计在榜轮数达到平台阈值的概率'
+        + (pr.labels && pr.labels.p24h ? '（' + escapeHtml(pr.labels.p24h) + '）' : '')
+        + '。每轮随热榜在 CI 中直接推理，不调用大模型。</div>';
+    }
+
     // 展开 / 收起（事件委托）
     listEl.addEventListener('click', e => {
       const btn = e.target.closest('.trend-toggle');
@@ -1363,14 +1481,17 @@
       const opts = { signal: ctl.signal, cache: 'no-cache' };
       Promise.all([
         fetch(cfg.hot, opts).then(r => r.ok ? r.json() : {}).catch(() => ({})),
-        fetch(cfg.auth, { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}))
-      ]).then(([h, a]) => {
+        fetch(cfg.auth, { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({})),
+        fetch(cfg.pred, { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}))
+      ]).then(([h, a, p]) => {
         clearTimeout(timer);
         DATA = h || DATA;
         AUTHORS = a || { topics: {} };
+        PRED = p || { available: false, items: {}, boards: {}, backtest: {} };
         renderList(search.value.trim());
         renderStats();
         renderBubbles();
+        renderPredict();
       }).catch(() => {
         clearTimeout(timer);
         listEl.innerHTML = '<div class="empty">数据加载失败 — 请刷新页面重试</div>';
@@ -1398,6 +1519,7 @@
     // 明暗主题切换后重绘气泡图（坐标轴/网格/标注色读取 CSS 变量，需按主题刷新）
     document.addEventListener('themechange', () => renderBubbles());
   })();
+
 </script>
 <script src="assets/theme.js"></script>
 

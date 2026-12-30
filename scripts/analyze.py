@@ -7,10 +7,10 @@
 - 所有分析结果均来自实时模型推理，无本地兜底、无规则伪造
 - 话题性质（新闻性 / 娱乐性）同样由模型判定，用于话题聚合页的属性区分
 
-接口：Agnes 2.5 Flash（OpenAI 兼容，免费档）
+接口：Agnes 3.0 Flash（OpenAI 兼容，天使用户体验价 $0；512K 上下文 / 65K 输出）
       POST https://apihub.agnes-ai.com/v1/chat/completions
-      实测（2026-09-12，48 条抖音热榜）：JSON 全部合法解析，
-      单条 7.0~32.7s、均值约 10.6s，串行全量约 8.5 分钟
+      模型于 2026-12-31 由 agnes-2.5-flash 升级为 agnes-3.0-flash（同端点兼容，
+      仅改 model 名称；指令遵循/工具调用/输出稳定性更强）
       端点/模型/key 全部可经环境变量覆盖：LLM_API_URL / LLM_MODEL / LLM_API_KEY
       （默认值即 Agnes，不设环境变量也能跑）
 
@@ -43,9 +43,9 @@ for _n in _KEY_ORDER:
     if os.environ.get(_n):
         API_KEY, API_KEY_SRC = os.environ[_n], _n
         break
-# 默认走 Agnes 2.5 Flash（OpenAI 兼容、免费）；CI 由 workflow 显式注入同名环境变量
+# 默认走 Agnes 3.0 Flash（OpenAI 兼容、天使用户体验价 $0）；CI 由 workflow 显式注入同名环境变量
 API_URL = os.environ.get("LLM_API_URL", "https://apihub.agnes-ai.com/v1/chat/completions")
-MODEL = os.environ.get("LLM_MODEL", "agnes-2.5-flash")
+MODEL = os.environ.get("LLM_MODEL", "agnes-3.0-flash")
 
 # ---- 回退模型：Ollama Cloud（主模型限流/不可用时接管，恢复后自动切回主模型）----
 # 回退同样是**实时模型推理**，不是本地规则兜底 —— 只是换了个供应商，

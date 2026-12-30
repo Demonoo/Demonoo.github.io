@@ -71,7 +71,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install transformers websocket-client
+          pip install transformers websocket-client lightgbm
 
       - name: 抓取抖音热榜
         run: python scripts/fetch.py --platform douyin
@@ -79,15 +79,20 @@ jobs:
       - name: 抖音情绪三分类
         run: python scripts/sentiment.py --platform douyin
 
-      - name: 抖音热点基因分析（Agnes 2.5 Flash）
+      - name: 抖音热点基因分析（Agnes 3.0 Flash）
         env:
           LLM_API_KEY: ${{ secrets.AGNES_API_KEY }}
           LLM_API_URL: https://apihub.agnes-ai.com/v1/chat/completions
-          LLM_MODEL: agnes-2.5-flash
+          LLM_MODEL: agnes-3.0-flash
           FALLBACK_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
           FALLBACK_API_URL: https://ollama.com/v1/chat/completions
           FALLBACK_MODEL: gpt-oss:20b
         run: python scripts/analyze.py --platform douyin
+
+      # 趋势预测：LightGBM 直接读 douyin_hotspots.json 的轨迹字段出概率
+      # → data/predictions_douyin.json；不调用大模型、不占 Agnes 配额
+      - name: 趋势预测（6h 留榜 / 24h 爆发 · LightGBM）
+        run: python scripts/predict.py --platform douyin
 
       # 抖音作者采集：抖音无感风控（rmc-nocaptcha）识别 headless 指纹 →
       # 必须用非 headless Chrome（真实窗口），CI 上经 xvfb 虚拟显示运行；
@@ -109,7 +114,7 @@ jobs:
         run: |
           set -e
           ADD=""
-          for f in data/douyin_hotspots.json data/douyin_sentiment.json data/douyin_authors.json data/douyin_history.json; do
+          for f in data/douyin_hotspots.json data/douyin_sentiment.json data/douyin_authors.json data/douyin_history.json data/predictions_douyin.json; do
             if python -c "import json,sys; json.load(open(sys.argv[1], encoding='utf-8'))" "$f" 2>/dev/null; then
               ADD="$ADD $f"
             else

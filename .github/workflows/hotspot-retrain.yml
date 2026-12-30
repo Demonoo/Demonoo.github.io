@@ -1,0 +1,105 @@
+name: 趋势预测 · 每周重训
+
+# 预测模型（LightGBM）的训练数据来自 git 历史里每个 commit 的 data/*hotspots.json，
+# 不是线上文件。每周一（UTC 04:00 / 北京时间 12:00）回溯一遍全量历史：
+#   重建逐轮面板 → 时间滚动回测（最近 4 周逐周留出）→ 重训 p6h / p24h → 提交模型与指标。
+# 每小时的 hotspot-weibo / hotspot-douyin workflow 只做推理（scripts/predict.py），不重训。
+on:
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hotspot-retrain
+  cancel-in-progress: false
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 缓存 pip 下载
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-lgbm-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
+
+      - name: 安装依赖（仅训练期需要）
+        run: |
+          python -m pip install --upgrade pip
+          pip install lightgbm numpy scipy
+
+      # blob 限 200KB：只下载 data/*.json 与 scripts/trends.html 等文本（约 80MB pack），
+      # 不拉 assets 里的视频/图片；随后 scripts/build_panel.py 用 git cat-file 批量取历史版本
+      - name: 回溯热榜历史（blob 限 200KB）
+        run: |
+          git clone --filter=blob:limit=200k --single-branch --branch main \
+            "https://github.com/${GITHUB_REPOSITORY}.git" /tmp/hist
+
+      - name: 从 git 历史重建逐轮面板
+        run: python scripts/build_panel.py /tmp/hist
+
+      - name: 训练 + 时间滚动回测（微博 / 抖音）
+        run: |
+          python scripts/train_predictor.py --platform weibo --panel panel/weibo_panel.jsonl
+          python scripts/train_predictor.py --platform douyin --panel panel/douyin_panel.jsonl
+
+      - name: 提交模型与回测指标
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          ADD=""
+          for f in data/model_weibo_p6h.txt data/model_weibo_p24h.txt data/model_weibo_meta.json \
+                   data/model_douyin_p6h.txt data/model_douyin_p24h.txt data/model_douyin_meta.json; do
+            if [ -f "$f" ]; then ADD="$ADD $f"; else echo "[skip] $f 不存在"; fi
+          done
+          for f in data/model_weibo_meta.json data/model_douyin_meta.json; do
+            python -c "import json,sys; json.load(open(sys.argv[1], encoding='utf-8'))" "$f" 2>/dev/null \
+              || { echo "[skip] $f JSON 损坏，本轮不提交"; exit 0; }
+          done
+          git add $ADD
+          if git diff --cached --quiet; then
+            echo "模型无变化，跳过提交"
+            exit 0
+          fi
+          git commit -m "model: 每周重训趋势预测模型 $(TZ=Asia/Shanghai date +'%Y-%m-%d')"
+          for i in 1 2 3 4 5; do
+            git pull --rebase --autostash origin main || true
+            if git push; then
+              echo "推送成功（第 $i 次尝试）"
+              exit 0
+            fi
+            echo "[warn] 推送失败，5s 后重试（$i/5）"
+            sleep 5
+          done
+          echo "[error] 推送连续失败"
+          exit 1
+
+      # 重训当天顺手用新模型刷一轮预测，避免等下一个整点（数据不变时 predict 输出也不变）
+      - name: 用新模型刷新本轮预测
+        if: always()
+        run: |
+          python scripts/predict.py --platform weibo || true
+          python scripts/predict.py --platform douyin || true
+          git add data/predictions_weibo.json data/predictions_douyin.json 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "data(predict): 重训后刷新预测 $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')" || true
+            for i in 1 2 3; do
+              git pull --rebase --autostash origin main || true
+              git push && break || sleep 5
+            done
+          fi

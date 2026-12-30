@@ -95,7 +95,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install transformers websocket-client
+          pip install transformers websocket-client lightgbm
 
       - name: 抓取微博热榜
         run: python scripts/fetch.py
@@ -104,17 +104,22 @@ jobs:
         run: python scripts/sentiment.py
 
       # 微博＝基准管线（前端默认平台）；抖音为同构复刻，另见 hotspot-douyin.yml
-      - name: 微博热点基因分析（Agnes 2.5 Flash，全量实时：每条每轮重新分析）
+      - name: 微博热点基因分析（Agnes 3.0 Flash，全量实时：每条每轮重新分析）
         env:
           LLM_API_KEY: ${{ secrets.AGNES_API_KEY }}
           LLM_API_URL: https://apihub.agnes-ai.com/v1/chat/completions
-          LLM_MODEL: agnes-2.5-flash
+          LLM_MODEL: agnes-3.0-flash
           # 回退：Agnes 限流/不可用时由 Ollama Cloud 接管。
           # secret 不存在 → FALLBACK_API_KEY 为空 → 回退自动禁用，不影响主流程
           FALLBACK_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
           FALLBACK_API_URL: https://ollama.com/v1/chat/completions
           FALLBACK_MODEL: gpt-oss:20b
         run: python scripts/analyze.py
+
+      # 趋势预测：LightGBM 直接读 hotspots.json 的轨迹字段（在榜时长/连续轮数/斜率/增速…）
+      # 输出 6h 留榜 / 24h 爆发概率 → data/predictions_weibo.json；不调用大模型、不占 Agnes 配额
+      - name: 趋势预测（6h 留榜 / 24h 爆发 · LightGBM）
+        run: python scripts/predict.py --platform weibo
 
       # 话题参与作者：需用真实浏览器渲染微博话题页（直连会被风控跳登录）
       # runner 自带 Google Chrome；抓取失败不影响主流程（保留上一次结果）
@@ -130,7 +135,7 @@ jobs:
         run: |
           set -e
           ADD=""
-          for f in data/hotspots.json data/sentiment.json data/authors.json data/history.json; do
+          for f in data/hotspots.json data/sentiment.json data/authors.json data/history.json data/predictions_weibo.json; do
             if python -c "import json,sys; json.load(open(sys.argv[1], encoding='utf-8'))" "$f" 2>/dev/null; then
               ADD="$ADD $f"
             else

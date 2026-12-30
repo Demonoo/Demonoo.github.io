@@ -36,13 +36,29 @@
 
 ![展开词条 · 热门参与作者](assets/trends-authors.png)
 
+### 趋势预测 · 未来 6h / 24h（P1）
+
+每条词条在卡片与气泡提示上显示两个校准概率：
+
+| 指标 | 口径 | 微博回测 AP（相对榜位基线） | 抖音回测 AP（相对榜位基线） |
+|---|---|---|---|
+| **6h 留榜** | 6 小时后（±1h 对齐）仍在榜 | 0.51 vs 0.17（2.97×） | 0.77 vs 0.60（1.28×） |
+| **24h 爆发** | 24h 内累计在榜 ≥ 平台阈值（微博 6 轮 / 抖音 16 轮） | 0.27 vs 0.12（2.26×） | 0.38 vs 0.17（2.23×） |
+
+- 页面顶部新增 **Prediction 板块**：最可能持续爆 / 潜在黑马（榜位 #11 以后）/ 新上榜 / 跨平台共振 四个榜单
+- 模型：LightGBM 二分类 + 保序回归校准；特征全部来自本轮快照（榜位、热度、相对热度、在榜时长、连续轮数、榜位斜率、热度增速、领域、情感、形态、标签强度、同簇规模…）
+- 验证：**时间滚动回测**（最近 4 周逐周留出，训练只用标签已成熟的更早样本）；随机切分会泄漏未来，不做
+- 训练：`scripts/train_predictor.py`（数据来自 git 历史里的每轮 hotspots.json，`scripts/build_panel.py` 重建面板）
+- 推理：`scripts/predict.py`，每小时在 CI 里轻量运行，不调用大模型
+
 ### 数据是怎么来的（GitHub Actions 全自动）
 
 ```
 每小时（微博 :13 / 抖音 :28，自链式调度 + cron 兜底）
   ├─ 抓取热榜          fetch.py        微博 50 条 / 抖音 ~49 条
   ├─ 情感三分类        sentiment.py    本地微调小模型（senlou），不经大模型
-  ├─ 热点基因分析      analyze.py      Agnes 2.5 Flash，全量实时、无缓存
+  ├─ 热点基因分析      analyze.py      Agnes 3.0 Flash，全量实时、无缓存
+  ├─ 趋势预测          predict.py      LightGBM：6h 留榜 / 24h 爆发概率（不耗模型额度）
   ├─ 话题参与作者      authors.py      headless Chrome + CDP 访客态采集
   └─ 校验 + 提交       data/*.json     逐个 JSON 校验，损坏文件不提交
 ```
@@ -50,7 +66,8 @@
 - 全流程跑在 GitHub Actions 的免费 runner 上，**零服务器、零费用**
 - 任一环节失败自动跳过、下一轮补齐；整轮成功率 < 50% 时保留上一份完整数据
 - 数据文件：`data/hotspots.json`（微博）、`data/douyin_hotspots.json`（抖音），
-  情感 `sentiment.json`、作者 `authors.json`、历史 `history.json`
+  情感 `sentiment.json`、作者 `authors.json`、历史 `history.json`、预测 `predictions_*.json`
+- 预测模型：`data/model_*`（LightGBM），由每周一 `hotspot-retrain.yml` 回溯 git 历史重训并时间滚动回测
 
 ---
 
@@ -66,7 +83,7 @@ dmedia-site/
 │   ├── 全球社交媒体上的奥德赛时期.html
 │   └── 中国电动汽车营销趋势报告.html
 ├── data/               # CI 自动更新的热榜数据（前端直接 fetch）
-├── scripts/            # 数据管线（fetch / sentiment / analyze / authors）
+├── scripts/            # 数据管线（fetch / sentiment / analyze / authors / predict / train_predictor）
 ├── .github/workflows/  # 每小时定时分析（hotspot-weibo / hotspot-douyin）
 ├── assets/             # 图片 / 视频 / 截图素材
 ├── models/             # 情感分析本地模型
